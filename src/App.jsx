@@ -100,6 +100,14 @@ function getUploadErrorMessage(error, file) {
   return error.message
 }
 
+function getSupabaseLoadError(error, resourceName) {
+  const message = error?.message || ''
+  if (/fetch|network|failed|dns|name_not_resolved/i.test(message)) {
+    return `The Supabase project is unreachable. Restore or reconnect the project, then redeploy the GitHub Pages site.`
+  }
+  return `Could not load ${resourceName}. Public read access may not be enabled yet.`
+}
+
 function AddForm({ placeholder, onAdd, withIcon }) {
   const [name, setName] = useState('')
   const [icon, setIcon] = useState('📁')
@@ -258,10 +266,10 @@ function Home({ onOpen, isAdmin }) {
     try {
       const { data, error: loadError } = await supabase.from('categories').select('*, albums(count)').order('created_at')
       setCats(data || [])
-      if (loadError) setError('Could not load memories. Public read access may not be enabled yet.')
-    } catch {
+      if (loadError) setError(getSupabaseLoadError(loadError, 'memories'))
+    } catch (loadError) {
       setCats([])
-      setError('Could not load memories. Check your connection and try again.')
+      setError(getSupabaseLoadError(loadError, 'memories'))
     } finally {
       setLoading(false)
     }
@@ -331,10 +339,10 @@ function Category({ cat, onBack, isAdmin }) {
     try {
       const { data, error: loadError } = await supabase.from('albums').select('*').eq('category_id', cat.id).order('created_at')
       setAlbums(data || [])
-      if (loadError) setError('Could not load albums. Public read access may not be enabled yet.')
-    } catch {
+      if (loadError) setError(getSupabaseLoadError(loadError, 'albums'))
+    } catch (loadError) {
       setAlbums([])
-      setError('Could not load albums. Check your connection and try again.')
+      setError(getSupabaseLoadError(loadError, 'albums'))
     } finally {
       setLoading(false)
     }
@@ -402,10 +410,10 @@ function AlbumView({ album, onBack, isAdmin }) {
     try {
       const { data, error: loadError } = await supabase.from('media').select('*').eq('album_id', album.id).order('created_at', { ascending: false })
       setMedia(data || [])
-      if (loadError) setError('Media storage is not set up yet. Run supabase/media_uploads.sql in the project SQL Editor.')
-    } catch {
+      if (loadError) setError(getSupabaseLoadError(loadError, 'photos or videos'))
+    } catch (loadError) {
       setMedia([])
-      setError('Could not load photos or videos. Check your connection and try again.')
+      setError(getSupabaseLoadError(loadError, 'photos or videos'))
     } finally {
       setLoading(false)
     }
