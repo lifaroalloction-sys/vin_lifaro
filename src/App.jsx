@@ -557,39 +557,267 @@ function AlbumView({ album, onBack, isAdmin }) {
   )
 }
 
-export default function App() {
-  const [cat, setCat] = useState(null)
-  const { session, isAdmin, authMessage, setAuthMessage, signIn, signOut, showAdminLogin, setShowAdminLogin, adminEmail, setAdminEmail, adminPassword, setAdminPassword, sendPasswordReset, passwordRecovery, setPasswordRecovery } = useAdminSession()
-  if (!supabase) return (
-    <main className="login">
-      <h1>My Memories</h1>
-      <p className="muted">Supabase is not configured for this deployment yet.</p>
-    </main>
-  )
-  if (passwordRecovery) return <PasswordRecovery onComplete={() => setPasswordRecovery(false)} />
+const NAV_ITEMS = [
+  ['home', 'Home'],
+  ['explore', 'Explore'],
+  ['add', 'Create'],
+  ['activity', 'Activity'],
+  ['profile', 'Profile']
+]
+
+function NavIcon({ name }) {
+  const paths = {
+    home: 'M3 11l9-8 9 8v10h-6v-6H9v6H3z',
+    explore: 'M11 4a7 7 0 100 14 7 7 0 000-14M16 16l5 5',
+    add: 'M12 3a9 9 0 100 18 9 9 0 000-18M12 8v8M8 12h8',
+    activity: 'M12 20S3 15 3 8.5C3 4 9 3 12 7c3-4 9-3 9 1.5C21 15 12 20 12 20z',
+    profile: 'M12 4a4 4 0 100 8 4 4 0 000-8M5 21c0-8 14-8 14 0'
+  }
+  return <svg aria-hidden="true" viewBox="0 0 24 24"><path d={paths[name]} /></svg>
+}
+
+function MemoryFeed({ categories, albums, media, loading, onOpenCategory }) {
+  const [liked, setLiked] = useState({})
+  const posts = media.slice(0, 20)
   return (
-    <div className="shell">
-      <header>
-        <div className="brand-lockup">
-          <span className="brand-mark" aria-hidden="true">M</span>
-          <div><strong className="brand">My Memories</strong><span className="brand-caption">THE LIFARO ARCHIVE</span></div>
+    <div className="memory-feed">
+      <div className="story-row" aria-label="Memory collections">
+        {categories.map(category => (
+          <button className="story" key={category.id} onClick={() => onOpenCategory(category)}>
+            <span className="story-ring"><span>{category.icon || '📁'}</span></span>
+            <span>{category.name}</span>
+          </button>
+        ))}
+      </div>
+      {loading ? <LoadingState label="Opening your memories…" /> : posts.length ? posts.map(item => {
+        const url = supabase.storage.from(STORAGE_BUCKET).getPublicUrl(item.storage_path).data.publicUrl
+        const album = albums.find(value => value.id === item.album_id)
+        return (
+          <article className="memory-post" key={item.id}>
+            <div className="post-head">
+              <button className="post-author" onClick={() => album && onOpenCategory(categories.find(c => c.id === album.category_id) || categories[0])}>
+                <span className="post-avatar">{album?.icon || '📸'}</span>
+                <span><strong>{album?.name || 'My Memories'}</strong><small>{item.taken_on ? new Date(`${item.taken_on}T00:00:00`).toLocaleDateString() : 'The Lifaro Archive'}</small></span>
+              </button>
+              <span className="post-more">•••</span>
+            </div>
+            <div className="post-media">
+              {item.media_type === 'video' ? <video src={url} controls preload="metadata" /> : <img src={url} alt={item.description || item.file_name} />}
+            </div>
+            <div className="post-actions">
+              <button aria-label="Like" className={liked[item.id] ? 'liked' : ''} onClick={() => setLiked(value => ({ ...value, [item.id]: !value[item.id] }))}><NavIcon name="activity" /></button>
+              <span aria-label="Comment"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v12H9l-5 4z" /></svg></span>
+              <span aria-label="Share"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 3L3 10l7 3 3 7zM10 13L21 3" /></svg></span>
+              <span className="save-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-6-5-6 5z" /></svg></span>
+            </div>
+            <p className="post-caption"><strong>My Memories</strong> {item.description || item.file_name}</p>
+          </article>
+        )
+      }) : (
+        <div className="empty-state">
+          <span>📷</span>
+          <h2>No memories yet</h2>
+          <p>Moments will appear here as soon as they are added.</p>
         </div>
-        <nav><span className="view-status"><span className="status-dot" /> PUBLIC VIEW</span>{isAdmin ? <button className="admin-button" onClick={signOut}>Admin sign out <span>↗</span></button> : <button className="admin-button" onClick={() => setShowAdminLogin(open => !open)}>Admin sign in <span>↗</span></button>}</nav>
+      )}
+    </div>
+  )
+}
+
+function ExploreGrid({ media, loading, onOpenAlbum }) {
+  const [query, setQuery] = useState('')
+  const filtered = media.filter(item => `${item.description || ''} ${item.file_name}`.toLowerCase().includes(query.toLowerCase()))
+  return (
+    <div className="explore-view">
+      <label className="search-box"><NavIcon name="explore" /><input value={query} onChange={event => setQuery(event.target.value)} placeholder="Search your memories" /></label>
+      {loading ? <LoadingState label="Finding memories…" /> : (
+        <div className="explore-grid">
+          {filtered.map(item => {
+            const url = supabase.storage.from(STORAGE_BUCKET).getPublicUrl(item.storage_path).data.publicUrl
+            return (
+              <button className="explore-media" key={item.id} onClick={() => onOpenAlbum(item.album_id)} aria-label={item.description || item.file_name}>
+                {item.media_type === 'video' ? <video src={url} muted preload="metadata" /> : <img src={url} alt={item.description || item.file_name} loading="lazy" />}
+                {item.media_type === 'video' && <span className="video-badge">▶</span>}
+              </button>
+            )
+          })}
+        </div>
+      )}
+      {!loading && !filtered.length && <p className="muted empty-copy">No matching memories.</p>}
+    </div>
+  )
+}
+
+function CreateMemory({ albums, isAdmin, onCreated, setTab }) {
+  const [albumId, setAlbumId] = useState('')
+  const [file, setFile] = useState(null)
+  const [description, setDescription] = useState('')
+  const [takenOn, setTakenOn] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [message, setMessage] = useState('')
+
+  useEffect(() => {
+    if (!albumId && albums.length) setAlbumId(albums[0].id)
+  }, [albums])
+
+  if (!isAdmin) return (
+    <div className="empty-state">
+      <span>🔒</span>
+      <h2>Admin access required</h2>
+      <p>Sign in on your profile to add a new memory.</p>
+      <button className="soft-button" onClick={() => setTab('profile')}>Open profile</button>
+    </div>
+  )
+
+  async function uploadMemory(event) {
+    event.preventDefault()
+    if (!file || !albumId) return
+    setBusy(true)
+    setMessage('')
+    const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_')
+    const storagePath = `${albumId}/${crypto.randomUUID()}-${safeName}`
+    try {
+      await uploadMediaFile(file, storagePath, () => {})
+      const { error } = await supabase.from('media').insert({
+        album_id: albumId,
+        file_name: file.name,
+        description: description.trim(),
+        taken_on: takenOn || null,
+        storage_path: storagePath,
+        media_type: file.type.startsWith('video/') ? 'video' : 'image',
+        mime_type: file.type
+      })
+      if (error) throw error
+      setFile(null)
+      setDescription('')
+      setTakenOn('')
+      setMessage('Memory posted.')
+      await onCreated()
+      setTab('home')
+    } catch (error) {
+      setMessage(error.message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <form className="create-form" onSubmit={uploadMemory}>
+      <label className="create-photo">
+        {file ? <span>{file.type.startsWith('video/') ? '🎬' : '📷'} {file.name}</span> : <><span className="create-plus">＋</span><strong>Choose photo or video</strong></>}
+        <input type="file" accept="image/*,video/*" onChange={event => setFile(event.target.files?.[0] || null)} />
+      </label>
+      <label><span>Album</span><select value={albumId} onChange={event => setAlbumId(event.target.value)}>{albums.map(album => <option key={album.id} value={album.id}>{album.name}</option>)}</select></label>
+      <label><span>Date</span><input type="date" value={takenOn} onChange={event => setTakenOn(event.target.value)} /></label>
+      <label><span>Story</span><textarea rows="4" value={description} onChange={event => setDescription(event.target.value)} placeholder="Tell the story" /></label>
+      {message && <Notice message={message} tone={message === 'Memory posted.' ? 'success' : 'error'} onDismiss={() => setMessage('')} />}
+      <button className="primary wide-button" type="submit" disabled={busy || !file}>{busy ? 'Posting…' : 'Post memory'}</button>
+    </form>
+  )
+}
+
+export default function App() {
+  const [tab, setTab] = useState('home')
+  const [categories, setCategories] = useState([])
+  const [albums, setAlbums] = useState([])
+  const [media, setMedia] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [selectedCategory, setSelectedCategory] = useState(null)
+  const [selectedAlbumId, setSelectedAlbumId] = useState(null)
+  const { session, isAdmin, authMessage, setAuthMessage, signIn, signOut, showAdminLogin, setShowAdminLogin, adminEmail, setAdminEmail, adminPassword, setAdminPassword, sendPasswordReset, passwordRecovery, setPasswordRecovery } = useAdminSession()
+
+  async function loadAll() {
+    setLoading(true)
+    const [categoryResult, albumResult, mediaResult] = await Promise.all([
+      supabase.from('categories').select('*, albums(count)').order('created_at'),
+      supabase.from('albums').select('*').order('created_at'),
+      supabase.from('media').select('*').order('created_at', { ascending: false })
+    ])
+    setCategories(categoryResult.data || [])
+    setAlbums(albumResult.data || [])
+    setMedia(mediaResult.data || [])
+    setLoading(false)
+  }
+
+  useEffect(() => { if (supabase) loadAll() }, [])
+  if (!supabase) return <main className="login"><h1>My Memories</h1><p className="muted">Supabase is not configured for this deployment yet.</p></main>
+  if (passwordRecovery) return <PasswordRecovery onComplete={() => setPasswordRecovery(false)} />
+
+  const selectedAlbum = albums.find(album => album.id === selectedAlbumId)
+
+  async function addCategory(name, icon) {
+    const { error } = await supabase.from('categories').insert({ name, icon })
+    if (error) throw error
+    await loadAll()
+  }
+
+  async function addAlbum(name, icon) {
+    if (!selectedCategory) return
+    const { error } = await supabase.from('albums').insert({ name, icon, category_id: selectedCategory.id })
+    if (error) throw error
+    await loadAll()
+  }
+
+  const openAlbum = albumId => {
+    setSelectedAlbumId(albumId)
+    setTab('explore')
+  }
+
+  return (
+    <div className="insta-app">
+      <header className="app-header">
+        <button className="wordmark" onClick={() => { setSelectedCategory(null); setSelectedAlbumId(null); setTab('home') }}>My Memories</button>
+        <button className="header-action" aria-label={isAdmin ? 'Sign out' : 'Admin sign in'} onClick={() => isAdmin ? signOut() : setShowAdminLogin(open => !open)}>
+          {isAdmin ? 'Sign out' : <><span>Admin</span><NavIcon name="add" /></>}
+        </button>
       </header>
       {showAdminLogin && !isAdmin && (
-        <form className="admin-login" onSubmit={signIn}>
-          <span className="admin-login-title">ADMIN ACCESS</span>
-          <input type="email" value={adminEmail} onChange={event => setAdminEmail(event.target.value)} placeholder="Admin email" autoComplete="username" aria-label="Admin email" required />
-          <input type="password" value={adminPassword} onChange={event => setAdminPassword(event.target.value)} placeholder="Admin password" autoComplete="current-password" required />
-          <button className="primary">Sign in <span>↗</span></button>
+        <form className="admin-login insta-login" onSubmit={signIn}>
+          <input type="email" value={adminEmail} onChange={event => setAdminEmail(event.target.value)} placeholder="Admin email" autoComplete="username" required />
+          <input type="password" value={adminPassword} onChange={event => setAdminPassword(event.target.value)} placeholder="Password" autoComplete="current-password" required />
+          <button className="primary" type="submit">Sign in</button>
           <button className="link" type="button" onClick={sendPasswordReset}>Reset password</button>
         </form>
       )}
       {authMessage && <Notice message={authMessage} tone={authMessage.startsWith('Password reset email sent') ? 'success' : 'error'} onDismiss={() => setAuthMessage('')} />}
-      {session && !isAdmin && <p className="muted">Browsing publicly. Only the configured admin can make changes.</p>}
-      <main>
-        {cat ? <Category cat={cat} onBack={() => setCat(null)} isAdmin={isAdmin} /> : <Home onOpen={setCat} isAdmin={isAdmin} />}
+      <main className="app-main">
+        {tab === 'home' && (selectedCategory
+          ? <Category cat={selectedCategory} onBack={() => setSelectedCategory(null)} isAdmin={isAdmin} />
+          : <MemoryFeed categories={categories} albums={albums} media={media} loading={loading} onOpenCategory={setSelectedCategory} />)}
+        {tab === 'explore' && (selectedAlbum
+          ? <AlbumView album={selectedAlbum} isAdmin={isAdmin} onBack={() => setSelectedAlbumId(null)} />
+          : <ExploreGrid media={media} loading={loading} onOpenAlbum={openAlbum} />)}
+        {tab === 'add' && <><h1 className="view-title">New memory</h1><CreateMemory albums={albums} isAdmin={isAdmin} onCreated={loadAll} setTab={setTab} /></>}
+        {tab === 'activity' && (
+          <div className="activity-view">
+            <h1 className="view-title">Activity</h1>
+            <h3>Archive</h3>
+            <div className="activity-item"><span className="activity-icon">📷</span><div><strong>{media.length} memories</strong><p>Photos and videos in the archive</p></div></div>
+            <div className="activity-item"><span className="activity-icon">📁</span><div><strong>{albums.length} albums</strong><p>Organized across {categories.length} collections</p></div></div>
+          </div>
+        )}
+        {tab === 'profile' && (
+          <div className="profile-view">
+            <h1 className="view-title">Profile</h1>
+            <div className="profile-summary">
+              <span className="profile-avatar">M</span>
+              <div className="profile-stats"><div><strong>{media.length}</strong><span>Posts</span></div><div><strong>{categories.length}</strong><span>Chapters</span></div><div><strong>{albums.length}</strong><span>Albums</span></div></div>
+            </div>
+            <h2>My Memories</h2>
+            <p className="profile-bio">Our life, in moments.</p>
+            {isAdmin ? (
+              <div className="profile-admin">
+                <button className="soft-button" onClick={() => setTab('add')}>Add memory</button>
+                <h3>Admin tools</h3>
+                <AddForm withIcon placeholder="New collection name" onAdd={async (name, icon) => { await addCategory(name, icon) }} />
+              </div>
+            ) : <button className="soft-button" onClick={() => setShowAdminLogin(true)}>Admin sign in</button>}
+          </div>
+        )}
       </main>
+      <nav className="bottom-nav" aria-label="Main navigation">
+        {NAV_ITEMS.map(([name, label]) => <button key={name} className={tab === name ? 'active' : ''} onClick={() => { setTab(name); setSelectedCategory(null); if (name !== 'explore') setSelectedAlbumId(null) }} aria-label={label}><NavIcon name={name} /></button>)}
+      </nav>
     </div>
   )
 }
