@@ -1373,6 +1373,7 @@ export default function App() {
     <div className="insta-app">
       <header className="app-header">
         <button className="wordmark" onClick={() => { setSelectedCategory(null); setTab('home') }}>My Memories</button>
+        <button className="header-action" aria-label="Sign out" title="Sign out" onClick={signOut}><NavIcon name="signout" /> Sign out</button>
       </header>
       {authMessage && <Notice message={authMessage} tone={/created|sent|verify/i.test(authMessage) ? 'success' : 'error'} onDismiss={() => setAuthMessage('')} />}
       {appError && <Notice message={appError} onDismiss={() => setAppError('')} />}
