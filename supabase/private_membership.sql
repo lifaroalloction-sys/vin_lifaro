@@ -222,6 +222,7 @@ grant select on public.categories to authenticated;
 grant insert, update, delete on public.categories to authenticated;
 
 drop policy if exists "members read" on public.albums;
+drop policy if exists "members read albums" on public.albums;
 drop policy if exists "public read albums" on public.albums;
 drop policy if exists "admin write" on public.albums;
 drop policy if exists "admin manage albums" on public.albums;
