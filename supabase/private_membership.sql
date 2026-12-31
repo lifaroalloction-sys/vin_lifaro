@@ -212,6 +212,7 @@ drop policy if exists "members read" on public.categories;
 drop policy if exists "members read categories" on public.categories;
 drop policy if exists "public read categories" on public.categories;
 drop policy if exists "admin write" on public.categories;
+drop policy if exists "admin manage categories" on public.categories;
 create policy "members read categories" on public.categories
   for select to authenticated using (public.is_member());
 create policy "admin manage categories" on public.categories
@@ -223,6 +224,7 @@ grant insert, update, delete on public.categories to authenticated;
 drop policy if exists "members read" on public.albums;
 drop policy if exists "public read albums" on public.albums;
 drop policy if exists "admin write" on public.albums;
+drop policy if exists "admin manage albums" on public.albums;
 create policy "members read albums" on public.albums
   for select to authenticated using (public.is_member());
 create policy "admin manage albums" on public.albums
