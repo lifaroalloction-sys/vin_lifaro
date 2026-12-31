@@ -239,6 +239,23 @@ function useAdminSession() {
     event.preventDefault()
     setAuthMessage('')
     const email = adminEmail.trim().toLowerCase()
+    const { data: approved, error: approvalError } = await supabase.rpc('prepare_member_sign_in', {
+      p_display_name: memberName.trim(),
+      p_email: email
+    })
+    if (approvalError) {
+      setAuthMessage(`Could not check approval status: ${approvalError.message}`)
+      return false
+    }
+    if (approved === false) {
+      setAuthMessage('Admin Vinoth Kumar has not added you as an approved user. Your request is saved for admin review; try again after approval.')
+      return false
+    }
+    if (approved !== true) {
+      setAuthMessage('Could not confirm approval status. Please contact Admin Vinoth Kumar.')
+      return false
+    }
+
     const { error } = await supabase.auth.signInWithOtp({
       email,
       options: {

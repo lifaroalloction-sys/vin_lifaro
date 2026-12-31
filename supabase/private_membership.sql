@@ -84,7 +84,38 @@ as $$
     or exists (select 1 from public.viewers where lower(trim(email)) = lower(trim(e)))
 $$;
 
+create or replace function public.prepare_member_sign_in(p_display_name text, p_email text)
+returns boolean
+language plpgsql security definer
+set search_path = public
+as $$
+declare
+  v_display_name text := trim(coalesce(p_display_name, ''));
+  v_email text := lower(trim(coalesce(p_email, '')));
+begin
+  if char_length(v_display_name) not between 1 and 80
+    or char_length(v_email) not between 3 and 320 then
+    raise exception 'A name and valid email are required';
+  end if;
+
+  if public.email_allowed(v_email) then
+    update public.access_requests
+    set status = 'approved'
+    where lower(trim(email)) = v_email and status = 'pending';
+    return true;
+  end if;
+
+  insert into public.access_requests (display_name, email, status)
+  values (v_display_name, v_email, 'pending')
+  on conflict (lower(email)) where status = 'pending' do nothing;
+
+  return false;
+end
+$$;
+
 revoke all on function public.email_allowed(text) from public, anon, authenticated;
+revoke all on function public.prepare_member_sign_in(text, text) from public, anon, authenticated;
+grant execute on function public.prepare_member_sign_in(text, text) to anon, authenticated;
 revoke all on function public.is_admin(), public.is_member() from public, anon;
 grant execute on function public.is_admin(), public.is_member() to authenticated;
 
