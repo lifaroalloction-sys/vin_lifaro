@@ -954,7 +954,7 @@ function AccessGate({ session, roleLoading, authMessage, setAuthMessage, adminEm
           {role === 'user' && !otpSent && <form className="profile-login" onSubmit={requestMemberCode}>
             <input value={memberName} onChange={event => setMemberName(event.target.value)} placeholder="Your name" autoComplete="name" aria-label="Your name" maxLength={80} required />
             <input type="email" value={adminEmail} onChange={event => setAdminEmail(event.target.value)} placeholder="Approved email" autoComplete="email" aria-label="Approved email" required />
-            <button className="primary wide-button" type="submit">Send one-time code</button>
+            <button className="primary wide-button" type="submit">Check if I’m an approved user</button>
           </form>}
           {role === 'user' && otpSent && <form className="profile-login" onSubmit={verifyMemberCode}>
             <p className="muted">Enter the code sent to {otpEmail}.</p>
