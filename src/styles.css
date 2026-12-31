@@ -168,6 +168,12 @@ svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width:
 .post-author strong { font-size: 14px; }
 .post-author small { color: var(--muted); }
 .post-more { color: var(--muted); letter-spacing: 2px; }
+.post-admin-actions { display: flex; align-items: center; gap: 5px; }
+.icon-button { display: inline-grid; width: 38px; min-width: 38px; min-height: 38px; place-items: center; padding: 7px; border: 0; border-radius: 11px; background: #f2f3f9; color: var(--ink); }
+.icon-button svg { width: 19px; height: 19px; }
+.icon-button:disabled { cursor: default; opacity: .45; }
+.subtle-icon { background: transparent; color: var(--muted); }
+.danger-icon { color: #d14343; }
 .post-media { width: 100%; aspect-ratio: 4/3; overflow: hidden; background: #171827; }
 .post-media img, .post-media video { width: 100%; height: 100%; object-fit: cover; }
 .post-actions { display: flex; align-items: center; gap: 12px; padding: 10px 14px 4px; }
@@ -176,8 +182,19 @@ svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width:
 .post-actions svg { width: 23px; height: 23px; }
 .post-actions .liked { color: #e11d48; }
 .post-actions .liked svg { fill: currentColor; }
-.save-icon { margin-left: auto; }
+.like-count, .comment-count { margin-left: -9px; color: var(--muted); font-size: 12px; }
 .post-caption { padding: 3px 14px 14px; overflow-wrap: anywhere; }
+.post-edit-form { display: grid; grid-template-columns: minmax(0,1fr) auto auto auto; gap: 7px; padding: 0 14px 12px; }
+.post-edit-form textarea, .post-edit-form input, .comment-form input { min-width: 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: white; color: var(--ink); }
+.post-edit-form textarea { grid-column: 1 / -1; resize: vertical; }
+.post-comments { padding: 0 14px 12px; }
+.comment { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; padding: 5px 0; overflow-wrap: anywhere; font-size: 13px; }
+.comment > span { min-width: 0; }
+.comment-delete { width: 30px; min-width: 30px; min-height: 30px; flex: 0 0 auto; padding: 5px; }
+.comment-delete svg { width: 16px; height: 16px; }
+.comment-empty { padding: 6px 0; font-size: 13px; }
+.comment-form { display: flex; gap: 7px; margin-top: 5px; }
+.comment-form input { flex: 1; }
 
 .view-title { margin: 4px 0 18px; font-size: 28px; }
 .explore-view { width: min(860px, 100%); margin: 0 auto; }
@@ -232,6 +249,15 @@ svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width:
 .profile-stats strong { font-size: 20px; }
 .profile-stats span { color: var(--muted); font-size: 12px; }
 .profile-bio { color: var(--muted); margin-bottom: 14px; }
+.profile-auth { margin: 12px 0; }
+.profile-auth-button { display: inline-flex; min-width: 44px; align-items: center; justify-content: center; gap: 8px; }
+.profile-auth-button svg { width: 20px; height: 20px; }
+.profile-login { display: grid; gap: 8px; max-width: 440px; }
+.profile-login input { min-height: 44px; padding: 9px 11px; border: 1px solid var(--line); border-radius: 10px; }
+.profile-login-actions { display: flex; align-items: center; gap: 8px; }
+.profile-login-actions .primary { min-height: 40px; padding: 8px 15px; }
+.icon-action { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+.icon-action svg { width: 19px; height: 19px; }
 .profile-admin { display: grid; gap: 10px; }
 .profile-admin h3 { margin-top: 8px; }
 .profile-admin .add { display: flex; gap: 8px; }

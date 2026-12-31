@@ -16,6 +16,7 @@ function clearPersistedAuth() {
 
 const STORAGE_BUCKET = 'memories'
 const MAX_UPLOAD_SIZE = 250 * 1024 * 1024
+const VISITOR_STORAGE_KEY = 'lifaro-memory-visitor-id'
 const ICON_OPTIONS = [
   ['📁', 'Folder'],
   ['✈️', 'Travel'],
@@ -108,6 +109,15 @@ function getSupabaseLoadError(error, resourceName) {
   return `Could not load ${resourceName}. Public read access may not be enabled yet.`
 }
 
+function getVisitorId() {
+  let visitorId = localStorage.getItem(VISITOR_STORAGE_KEY)
+  if (!visitorId) {
+    visitorId = crypto.randomUUID()
+    localStorage.setItem(VISITOR_STORAGE_KEY, visitorId)
+  }
+  return visitorId
+}
+
 function AddForm({ placeholder, onAdd, withIcon }) {
   const [name, setName] = useState('')
   const [icon, setIcon] = useState('📁')
@@ -123,7 +133,7 @@ function AddForm({ placeholder, onAdd, withIcon }) {
         {ICON_OPTIONS.map(([value, label]) => <option key={value} value={value}>{value} {label}</option>)}
       </select>}
       <input required placeholder={placeholder} value={name} onChange={event => setName(event.target.value)} />
-      <button className="primary">Add</button>
+      <button className="primary icon-button" type="submit" aria-label="Add" title="Add"><NavIcon name="add" /></button>
     </form>
   )
 }
@@ -521,8 +531,8 @@ function AlbumView({ album, onBack, isAdmin }) {
                       {item.taken_on && <time dateTime={item.taken_on}>{new Date(`${item.taken_on}T00:00:00`).toLocaleDateString()}</time>}
                     </div>
                     <div className="media-actions">
-                      {item.media_type === 'video' && <button type="button" className="video-open" onClick={() => setSelectedVideoIndex(videos.findIndex(video => video.id === item.id))}>View video</button>}
-                      {isAdmin && <button className="x" onClick={() => remove(item)}>Delete</button>}
+                      {item.media_type === 'video' && <button type="button" className="icon-button subtle-icon" aria-label="View video" title="View video" onClick={() => setSelectedVideoIndex(videos.findIndex(video => video.id === item.id))}><NavIcon name="play" /></button>}
+                      {isAdmin && <button className="icon-button subtle-icon danger-icon" aria-label={`Delete ${item.file_name}`} title="Delete media" onClick={() => remove(item)}><NavIcon name="delete" /></button>}
                     </div>
                   </figcaption>
                 </figure>
@@ -571,14 +581,47 @@ function NavIcon({ name }) {
     explore: 'M11 4a7 7 0 100 14 7 7 0 000-14M16 16l5 5',
     add: 'M12 3a9 9 0 100 18 9 9 0 000-18M12 8v8M8 12h8',
     activity: 'M12 20S3 15 3 8.5C3 4 9 3 12 7c3-4 9-3 9 1.5C21 15 12 20 12 20z',
-    profile: 'M12 4a4 4 0 100 8 4 4 0 000-8M5 21c0-8 14-8 14 0'
+    profile: 'M12 4a4 4 0 100 8 4 4 0 000-8M5 21c0-8 14-8 14 0',
+    comment: 'M4 5h16v12H9l-5 4z',
+    edit: 'M12 20h9M16.5 3.5a2.1 2.1 0 013 3L8 18l-4 1 1-4z',
+    delete: 'M3 6h18M8 6V4h8v2m3 0-1 14H6L5 6m5 4v6m4-6v6',
+    publish: 'M5 12h14M13 6l6 6-6 6',
+    signout: 'M10 17l5-5-5-5m5 5H3m9-9h7a2 2 0 012 2v14a2 2 0 01-2 2h-7',
+    reset: 'M3 12a9 9 0 101.8-5.4M3 4v5h5m4-2v5l3 2',
+    close: 'M6 6l12 12M18 6L6 18',
+    play: 'M8 5v14l11-7z'
   }
   return <svg aria-hidden="true" viewBox="0 0 24 24"><path d={paths[name]} /></svg>
 }
 
-function MemoryFeed({ categories, albums, media, loading, onOpenCategory }) {
-  const [liked, setLiked] = useState({})
+function MemoryFeed({ categories, albums, media, likes, comments, loading, isAdmin, onOpenCategory, onToggleLike, onAddComment, onEditMedia, onDeleteMedia, onDeleteComment }) {
+  const [openComments, setOpenComments] = useState({})
+  const [drafts, setDrafts] = useState({})
+  const [editingId, setEditingId] = useState(null)
+  const [editDescription, setEditDescription] = useState('')
+  const [editDate, setEditDate] = useState('')
   const posts = media.slice(0, 20)
+
+  async function submitComment(event, item) {
+    event.preventDefault()
+    const body = (drafts[item.id] || '').trim()
+    if (!body) return
+    const saved = await onAddComment(item, body)
+    if (saved) setDrafts(value => ({ ...value, [item.id]: '' }))
+  }
+
+  function startEditing(item) {
+    setEditingId(item.id)
+    setEditDescription(item.description || '')
+    setEditDate(item.taken_on || '')
+  }
+
+  async function saveEdit(event, item) {
+    event.preventDefault()
+    const saved = await onEditMedia(item, editDescription.trim(), editDate || null)
+    if (saved) setEditingId(null)
+  }
+
   return (
     <div className="memory-feed">
       <div className="story-row" aria-label="Memory collections">
@@ -599,18 +642,38 @@ function MemoryFeed({ categories, albums, media, loading, onOpenCategory }) {
                 <span className="post-avatar">{album?.icon || '📸'}</span>
                 <span><strong>{album?.name || 'My Memories'}</strong><small>{item.taken_on ? new Date(`${item.taken_on}T00:00:00`).toLocaleDateString() : 'The Lifaro Archive'}</small></span>
               </button>
-              <span className="post-more">•••</span>
+              {isAdmin && <div className="post-admin-actions">
+                <button className="icon-button subtle-icon" aria-label={`Edit ${item.file_name}`} title="Edit memory" onClick={() => startEditing(item)}><NavIcon name="edit" /></button>
+                <button className="icon-button subtle-icon danger-icon" aria-label={`Delete ${item.file_name}`} title="Delete memory" onClick={() => onDeleteMedia(item)}><NavIcon name="delete" /></button>
+              </div>}
             </div>
             <div className="post-media">
               {item.media_type === 'video' ? <video src={url} controls preload="metadata" /> : <img src={url} alt={item.description || item.file_name} />}
             </div>
             <div className="post-actions">
-              <button aria-label="Like" className={liked[item.id] ? 'liked' : ''} onClick={() => setLiked(value => ({ ...value, [item.id]: !value[item.id] }))}><NavIcon name="activity" /></button>
-              <span aria-label="Comment"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v12H9l-5 4z" /></svg></span>
-              <span aria-label="Share"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 3L3 10l7 3 3 7zM10 13L21 3" /></svg></span>
-              <span className="save-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-6-5-6 5z" /></svg></span>
+              <button aria-label={`${likes[item.id]?.liked ? 'Unlike' : 'Like'} · ${likes[item.id]?.count || 0} likes`} aria-pressed={Boolean(likes[item.id]?.liked)} className={likes[item.id]?.liked ? 'liked' : ''} onClick={() => onToggleLike(item)}><NavIcon name="activity" /></button>
+              <span className="like-count">{likes[item.id]?.count || 0}</span>
+              <button aria-label={`Comments · ${comments[item.id]?.length || 0}`} aria-expanded={Boolean(openComments[item.id])} onClick={() => setOpenComments(value => ({ ...value, [item.id]: !value[item.id] }))}><NavIcon name="comment" /></button>
+              <span className="comment-count">{comments[item.id]?.length || 0}</span>
             </div>
             <p className="post-caption"><strong>My Memories</strong> {item.description || item.file_name}</p>
+            {editingId === item.id && <form className="post-edit-form" onSubmit={event => saveEdit(event, item)}>
+              <textarea aria-label="Edit memory story" rows="2" value={editDescription} onChange={event => setEditDescription(event.target.value)} />
+              <input aria-label="Edit date taken" type="date" value={editDate} onChange={event => setEditDate(event.target.value)} />
+              <button className="icon-button" type="submit" aria-label="Save changes" title="Save changes"><NavIcon name="publish" /></button>
+              <button className="icon-button subtle-icon" type="button" aria-label="Cancel edit" title="Cancel" onClick={() => setEditingId(null)}>×</button>
+            </form>}
+            {openComments[item.id] && <div className="post-comments">
+              {(comments[item.id] || []).map(comment => <p className="comment" key={comment.id}>
+                <span><strong>{comment.author_name || 'Guest'}</strong> {comment.body}</span>
+                {isAdmin && <button className="icon-button subtle-icon danger-icon comment-delete" aria-label="Delete comment" title="Delete comment" onClick={() => onDeleteComment(comment)}><NavIcon name="delete" /></button>}
+              </p>)}
+              {!comments[item.id]?.length && <p className="muted comment-empty">No comments yet. Start the conversation.</p>}
+              <form className="comment-form" onSubmit={event => submitComment(event, item)}>
+                <input aria-label="Write a comment" maxLength={1000} placeholder="Add a comment…" value={drafts[item.id] || ''} onChange={event => setDrafts(value => ({ ...value, [item.id]: event.target.value }))} />
+                <button className="icon-button" type="submit" aria-label="Post comment" title="Post comment" disabled={!(drafts[item.id] || '').trim()}><NavIcon name="publish" /></button>
+              </form>
+            </div>}
           </article>
         )
       }) : (
@@ -721,22 +784,62 @@ export default function App() {
   const [categories, setCategories] = useState([])
   const [albums, setAlbums] = useState([])
   const [media, setMedia] = useState([])
+  const [likes, setLikes] = useState({})
+  const [comments, setComments] = useState({})
+  const [appError, setAppError] = useState('')
+  const [visitorId] = useState(getVisitorId)
   const [loading, setLoading] = useState(true)
   const [selectedCategory, setSelectedCategory] = useState(null)
   const [selectedAlbumId, setSelectedAlbumId] = useState(null)
   const { session, isAdmin, authMessage, setAuthMessage, signIn, signOut, showAdminLogin, setShowAdminLogin, adminEmail, setAdminEmail, adminPassword, setAdminPassword, sendPasswordReset, passwordRecovery, setPasswordRecovery } = useAdminSession()
 
+  async function loadInteractions() {
+    const [likesResult, commentsResult] = await Promise.all([
+      supabase.from('memory_likes').select('media_id, visitor_id'),
+      supabase.from('memory_comments').select('id, media_id, author_name, body, created_at').order('created_at')
+    ])
+    if (likesResult.error || commentsResult.error) {
+      setAppError('Likes and comments need the Supabase setup. Run supabase/social_interactions.sql in the SQL Editor.')
+      return false
+    }
+
+    const likesByMedia = {}
+    for (const like of likesResult.data || []) {
+      const current = likesByMedia[like.media_id] || { count: 0, liked: false }
+      current.count += 1
+      if (like.visitor_id === visitorId) current.liked = true
+      likesByMedia[like.media_id] = current
+    }
+    const commentsByMedia = {}
+    for (const comment of commentsResult.data || []) {
+      if (!commentsByMedia[comment.media_id]) commentsByMedia[comment.media_id] = []
+      commentsByMedia[comment.media_id].push(comment)
+    }
+    setLikes(likesByMedia)
+    setComments(commentsByMedia)
+    setAppError('')
+    return true
+  }
+
   async function loadAll() {
     setLoading(true)
-    const [categoryResult, albumResult, mediaResult] = await Promise.all([
-      supabase.from('categories').select('*, albums(count)').order('created_at'),
-      supabase.from('albums').select('*').order('created_at'),
-      supabase.from('media').select('*').order('created_at', { ascending: false })
-    ])
-    setCategories(categoryResult.data || [])
-    setAlbums(albumResult.data || [])
-    setMedia(mediaResult.data || [])
-    setLoading(false)
+    try {
+      const [categoryResult, albumResult, mediaResult] = await Promise.all([
+        supabase.from('categories').select('*, albums(count)').order('created_at'),
+        supabase.from('albums').select('*').order('created_at'),
+        supabase.from('media').select('*').order('created_at', { ascending: false })
+      ])
+      const loadError = categoryResult.error || albumResult.error || mediaResult.error
+      if (loadError) throw loadError
+      setCategories(categoryResult.data || [])
+      setAlbums(albumResult.data || [])
+      setMedia(mediaResult.data || [])
+      await loadInteractions()
+    } catch (error) {
+      setAppError(getSupabaseLoadError(error, 'memories'))
+    } finally {
+      setLoading(false)
+    }
   }
 
   useEffect(() => { if (supabase) loadAll() }, [])
@@ -758,6 +861,67 @@ export default function App() {
     await loadAll()
   }
 
+  async function toggleLike(item) {
+    const currentLike = likes[item.id]?.liked
+    const result = currentLike
+      ? await supabase.from('memory_likes').delete().eq('media_id', item.id).eq('visitor_id', visitorId)
+      : await supabase.from('memory_likes').insert({ media_id: item.id, visitor_id: visitorId })
+    if (result.error) {
+      setAppError(result.error.message)
+      return false
+    }
+    return loadInteractions()
+  }
+
+  async function addComment(item, body) {
+    const authorName = isAdmin ? 'Admin' : 'Guest'
+    const { error } = await supabase.from('memory_comments').insert({
+      media_id: item.id,
+      author_name: authorName,
+      body
+    })
+    if (error) {
+      setAppError(error.message)
+      return false
+    }
+    return loadInteractions()
+  }
+
+  async function deleteComment(comment) {
+    if (!confirm('Delete this comment?')) return
+    const { error } = await supabase.from('memory_comments').delete().eq('id', comment.id)
+    if (error) {
+      setAppError(error.message)
+      return
+    }
+    await loadInteractions()
+  }
+
+  async function editMedia(item, description, takenOn) {
+    const { error } = await supabase.from('media').update({ description, taken_on: takenOn }).eq('id', item.id)
+    if (error) {
+      setAppError(error.message)
+      return false
+    }
+    await loadAll()
+    return true
+  }
+
+  async function deleteMedia(item) {
+    if (!confirm(`Delete "${item.file_name}"?`)) return
+    const { error: storageError } = await supabase.storage.from(STORAGE_BUCKET).remove([item.storage_path])
+    if (storageError) {
+      setAppError(storageError.message)
+      return
+    }
+    const { error } = await supabase.from('media').delete().eq('id', item.id)
+    if (error) {
+      setAppError(error.message)
+      return
+    }
+    await loadAll()
+  }
+
   const openAlbum = albumId => {
     setSelectedAlbumId(albumId)
     setTab('explore')
@@ -767,23 +931,13 @@ export default function App() {
     <div className="insta-app">
       <header className="app-header">
         <button className="wordmark" onClick={() => { setSelectedCategory(null); setSelectedAlbumId(null); setTab('home') }}>My Memories</button>
-        <button className="header-action" aria-label={isAdmin ? 'Sign out' : 'Admin sign in'} onClick={() => isAdmin ? signOut() : setShowAdminLogin(open => !open)}>
-          {isAdmin ? 'Sign out' : <><span>Admin</span><NavIcon name="add" /></>}
-        </button>
       </header>
-      {showAdminLogin && !isAdmin && (
-        <form className="admin-login insta-login" onSubmit={signIn}>
-          <input type="email" value={adminEmail} onChange={event => setAdminEmail(event.target.value)} placeholder="Admin email" autoComplete="username" required />
-          <input type="password" value={adminPassword} onChange={event => setAdminPassword(event.target.value)} placeholder="Password" autoComplete="current-password" required />
-          <button className="primary" type="submit">Sign in</button>
-          <button className="link" type="button" onClick={sendPasswordReset}>Reset password</button>
-        </form>
-      )}
       {authMessage && <Notice message={authMessage} tone={authMessage.startsWith('Password reset email sent') ? 'success' : 'error'} onDismiss={() => setAuthMessage('')} />}
+      {appError && <Notice message={appError} onDismiss={() => setAppError('')} />}
       <main className="app-main">
         {tab === 'home' && (selectedCategory
           ? <Category cat={selectedCategory} onBack={() => setSelectedCategory(null)} isAdmin={isAdmin} />
-          : <MemoryFeed categories={categories} albums={albums} media={media} loading={loading} onOpenCategory={setSelectedCategory} />)}
+          : <MemoryFeed categories={categories} albums={albums} media={media} likes={likes} comments={comments} loading={loading} isAdmin={isAdmin} onOpenCategory={setSelectedCategory} onToggleLike={toggleLike} onAddComment={addComment} onEditMedia={editMedia} onDeleteMedia={deleteMedia} onDeleteComment={deleteComment} />)}
         {tab === 'explore' && (selectedAlbum
           ? <AlbumView album={selectedAlbum} isAdmin={isAdmin} onBack={() => setSelectedAlbumId(null)} />
           : <ExploreGrid media={media} loading={loading} onOpenAlbum={openAlbum} />)}
@@ -806,12 +960,29 @@ export default function App() {
             <h2>My Memories</h2>
             <p className="profile-bio">Our life, in moments.</p>
             {isAdmin ? (
+            <button className="soft-button profile-auth-button" aria-label="Sign out" title="Sign out" onClick={signOut}><NavIcon name="signout" /></button>
+            ) : (
+              <section className="profile-auth">
+                {!showAdminLogin
+                  ? <button className="soft-button profile-auth-button" onClick={() => setShowAdminLogin(true)}><NavIcon name="profile" /> Admin sign in</button>
+                  : <form className="profile-login" onSubmit={signIn}>
+                    <input type="email" value={adminEmail} onChange={event => setAdminEmail(event.target.value)} placeholder="Admin email" autoComplete="username" aria-label="Admin email" required />
+                    <input type="password" value={adminPassword} onChange={event => setAdminPassword(event.target.value)} placeholder="Password" autoComplete="current-password" aria-label="Admin password" required />
+                    <div className="profile-login-actions">
+                      <button className="primary" type="submit">Sign in</button>
+                      <button className="icon-button subtle-icon" type="button" aria-label="Reset password" title="Reset password" onClick={sendPasswordReset}><NavIcon name="reset" /></button>
+                      <button className="icon-button subtle-icon" type="button" aria-label="Cancel" title="Cancel" onClick={() => setShowAdminLogin(false)}><NavIcon name="close" /></button>
+                    </div>
+                  </form>}
+              </section>
+            )}
+            {isAdmin ? (
               <div className="profile-admin">
-                <button className="soft-button" onClick={() => setTab('add')}>Add memory</button>
+                <button className="soft-button icon-action" aria-label="Add memory" title="Add memory" onClick={() => setTab('add')}><NavIcon name="add" /> Add memory</button>
                 <h3>Admin tools</h3>
                 <AddForm withIcon placeholder="New collection name" onAdd={async (name, icon) => { await addCategory(name, icon) }} />
               </div>
-            ) : <button className="soft-button" onClick={() => setShowAdminLogin(true)}>Admin sign in</button>}
+            ) : null}
           </div>
         )}
       </main>

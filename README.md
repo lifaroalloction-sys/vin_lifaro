@@ -8,7 +8,8 @@ Public memories site. Browsing is open; only the admin can edit categories/album
 3. Run `supabase/public_read_access.sql` in the SQL Editor. This makes categories and albums publicly readable; do not put private information in them.
 4. Settings > API Keys: copy the Project URL and the publishable (or legacy anon public) key.
 5. Run `supabase/media_uploads.sql` in the SQL Editor to create/update the media table, public bucket, and admin-only upload policies. The bucket allows files up to 250 MB; also set Storage > Settings > Global file size limit to at least 250 MB. Supabase Free projects have a hard 50 MB global limit, so uploading files larger than 50 MB requires Pro or higher. A bucket limit cannot override the global project limit. Album uploads ask for a description and captured date; each card shows them. Large files use resumable uploads. Video viewer supports vertical scroll/swipe navigation.
-6. Authentication > Users > Add user > Create new user: create `vinothkumar6381650856@gmail.com`, set a new password there, and confirm the user if prompted. Choose Create, not Invite. Do not put the password in SQL, source code, or GitHub. Supabase Auth checks the password; the database verifies the admin role.
+6. Run `supabase/social_interactions.sql` to enable public likes and comments. Each browser's likes are remembered separately; comments are shared publicly. Admins can edit/delete memories and moderate comments.
+7. Authentication > Users > Add user > Create new user: create `vinothkumar6381650856@gmail.com`, set a new password there, and confirm the user if prompted. Choose Create, not Invite. Do not put the password in SQL, source code, or GitHub. Supabase Auth checks the password; the database verifies the admin role.
 
 ## 2. Run locally
     cp .env.example .env     # paste the two values
