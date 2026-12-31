@@ -1,19 +1,19 @@
 # My Memories
 
-Public, shared memories archive. Anyone can view categories and posts without signing in. Approved members can sign in to see likes/comments and interact; the admin manages posts, categories, approved email addresses, and access requests. Built with React + Vite and Supabase; hosted on GitHub Pages.
+Private, shared memories archive. Visitors must sign in with an administrator-approved account before they can view categories or posts. Approved members can interact with likes/comments; the admin manages posts, categories, approved email addresses, and access requests. Built with React + Vite and Supabase; hosted on GitHub Pages.
 
 ## 1. Configure Supabase
 
 1. Create a Supabase project.
 2. In SQL Editor, run `supabase/schema.sql` to create the administrator, member allowlist, collections, and albums. The administrator email is set in that file.
-3. Run `supabase/media_uploads.sql` to create the media table with direct category links and a public storage bucket. Existing posts are mapped from their albums to the parent category. The bucket allows files up to 250 MB; set Storage > Settings > Global file size limit to at least 250 MB. Supabase Free projects have a hard 50 MB global limit, so larger uploads require Pro or higher.
-4. Run `supabase/private_membership.sql`. This creates member profiles and access requests, migrates existing interactions, enables public archive reads, and keeps likes/comments and management actions limited to approved signed-in members/admins. For an existing installation, run it once after the earlier setup scripts; existing anonymous likes remain stored without an attributed member identity.
+3. Run `supabase/media_uploads.sql` to create the media table with direct category links and a private storage bucket. Existing posts are mapped from their albums to the parent category. The bucket allows files up to 250 MB; set Storage > Settings > Global file size limit to at least 250 MB. Supabase Free projects have a hard 50 MB global limit, so larger uploads require Pro or higher.
+4. Run `supabase/private_membership.sql`. This creates member profiles and access requests, migrates existing interactions, and limits archive reads and management actions to approved signed-in members/admins. For an existing installation, run both `media_uploads.sql` and `private_membership.sql` again to remove previously granted public access; existing anonymous likes remain stored without an attributed member identity.
 5. In Authentication > Users, create `vinothkumar6381650856@gmail.com` with a new password and confirm the account if prompted. Create it from the dashboard, not through the public signup form. The email is already allowlisted as the administrator.
 6. Under Settings > API, copy the Project URL and publishable (or legacy anon public) key.
 
 The deprecated `supabase/public_read_access.sql` and `supabase/social_interactions.sql` scripts are superseded by `private_membership.sql`; do not use them for a new setup.
 
-Visitors can browse the archive without an account. Sign in from Profile to see likes/comments; after an explicit sign-out, the sign-in page appears until the next successful sign-in. Accounts can be created only with an admin-approved email. Anyone can submit an access request from Profile; the administrator can approve it, add an email, and edit or delete categories there. Categories contain posts directly; the old albums remain only as a compatibility layer for existing rows. Email confirmation may need to be enabled in Supabase Authentication settings.
+Visitors must sign in before viewing the archive. Accounts can be created only with an admin-approved email. Visitors can submit an access request from the sign-in page; the administrator can approve it, add an email, and edit or delete categories from the profile. Categories contain posts directly; the old albums remain only as a compatibility layer for existing rows. Email confirmation may need to be enabled in Supabase Authentication settings.
 
 ## 2. Run locally
 
@@ -30,4 +30,4 @@ Visitors can browse the archive without an account. Sign in from Profile to see 
 
 ## Security notes
 
-Categories and media metadata plus the `memories` Storage bucket are intentionally public and readable by anyone. Likes/comments and management operations remain protected by row-level security. Members see their own liker identity; only the admin can view all liker identities, manage approved emails, and edit/delete categories and posts. Never commit service-role credentials or passwords.
+Categories, media metadata, and the `memories` Storage bucket are readable only by approved signed-in members. Likes/comments and management operations are protected by row-level security. Members see their own liker identity; only the admin can view all liker identities, manage approved emails, and edit/delete categories and posts. Never commit service-role credentials or passwords.

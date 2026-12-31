@@ -1,5 +1,5 @@
 -- Run after schema.sql and media_uploads.sql.
--- This migration enables public archive reads and preserves member-only interactions.
+-- This migration restricts archive reads and interactions to approved members.
 
 alter table public.viewers add column if not exists display_name text;
 update public.viewers
@@ -212,12 +212,12 @@ drop policy if exists "members read" on public.categories;
 drop policy if exists "members read categories" on public.categories;
 drop policy if exists "public read categories" on public.categories;
 drop policy if exists "admin write" on public.categories;
-create policy "public read categories" on public.categories
-  for select to anon, authenticated using (true);
+create policy "members read categories" on public.categories
+  for select to authenticated using (public.is_member());
 create policy "admin manage categories" on public.categories
   for all to authenticated using (public.is_admin()) with check (public.is_admin());
 revoke all on public.categories from anon, authenticated;
-grant select on public.categories to anon, authenticated;
+grant select on public.categories to authenticated;
 grant insert, update, delete on public.categories to authenticated;
 
 drop policy if exists "members read" on public.albums;
@@ -235,12 +235,12 @@ alter table public.media enable row level security;
 drop policy if exists "public read media" on public.media;
 drop policy if exists "members read media" on public.media;
 drop policy if exists "admin manage media" on public.media;
-create policy "public read media" on public.media
-  for select to anon, authenticated using (true);
+create policy "members read media" on public.media
+  for select to authenticated using (public.is_member());
 create policy "admin manage media" on public.media
   for all to authenticated using (public.is_admin()) with check (public.is_admin());
 revoke all on public.media from anon, authenticated;
-grant select on public.media to anon, authenticated;
+grant select on public.media to authenticated;
 grant insert, update, delete on public.media to authenticated;
 
 alter table public.memory_likes add column if not exists id uuid;
@@ -381,12 +381,13 @@ revoke all on public.memory_comments from anon, authenticated;
 grant select, insert, delete on public.memory_comments to authenticated;
 
 update storage.buckets
-set public = true
+set public = false
 where id = 'memories';
 
 drop policy if exists "public read memory files" on storage.objects;
 drop policy if exists "members read memory files" on storage.objects;
-create policy "public read memory files" on storage.objects
-  for select to anon, authenticated
-  using (bucket_id = 'memories');
-grant select on storage.objects to anon, authenticated;
+create policy "members read memory files" on storage.objects
+  for select to authenticated
+  using (bucket_id = 'memories' and public.is_member());
+revoke all on storage.objects from anon;
+grant select on storage.objects to authenticated;

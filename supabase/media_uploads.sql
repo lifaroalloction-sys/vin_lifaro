@@ -27,20 +27,20 @@ create index if not exists media_category_created_idx on public.media (category_
 alter table public.media enable row level security;
 
 revoke all on public.media from anon, authenticated;
-grant select on public.categories, public.media to anon, authenticated;
+grant select on public.categories, public.media to authenticated;
 grant select on public.albums to authenticated;
 grant insert, update, delete on public.categories, public.albums, public.media to authenticated;
 
 drop policy if exists "members read" on public.categories;
 drop policy if exists "members read categories" on public.categories;
 drop policy if exists "public read categories" on public.categories;
-create policy "public read categories" on public.categories
-  for select to anon, authenticated using (true);
+create policy "members read categories" on public.categories
+  for select to authenticated using (public.is_member());
 
 drop policy if exists "public read media" on public.media;
 drop policy if exists "members read media" on public.media;
-create policy "public read media" on public.media
-  for select to anon, authenticated using (true);
+create policy "members read media" on public.media
+  for select to authenticated using (public.is_member());
 
 drop policy if exists "admin manage media" on public.media;
 create policy "admin manage media" on public.media
@@ -49,18 +49,19 @@ create policy "admin manage media" on public.media
   with check (public.is_admin());
 
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
-values ('memories', 'memories', true, 262144000, array['image/*', 'video/*'])
+values ('memories', 'memories', false, 262144000, array['image/*', 'video/*'])
 on conflict (id) do update set
-  public = true,
+  public = false,
   file_size_limit = excluded.file_size_limit,
   allowed_mime_types = excluded.allowed_mime_types;
 
 drop policy if exists "public read memory files" on storage.objects;
 drop policy if exists "members read memory files" on storage.objects;
-create policy "public read memory files" on storage.objects
-  for select to anon, authenticated
-  using (bucket_id = 'memories');
-grant select on storage.objects to anon, authenticated;
+create policy "members read memory files" on storage.objects
+  for select to authenticated
+  using (bucket_id = 'memories' and public.is_member());
+revoke all on storage.objects from anon;
+grant select on storage.objects to authenticated;
 
 drop policy if exists "admin upload memory files" on storage.objects;
 create policy "admin upload memory files" on storage.objects

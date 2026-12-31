@@ -15,7 +15,6 @@ function clearPersistedAuth() {
 }
 
 const STORAGE_BUCKET = 'memories'
-const SIGNOUT_GATE_KEY = 'memories-show-signin-after-signout'
 const MAX_UPLOAD_SIZE = 250 * 1024 * 1024
 const ICON_OPTIONS = [
   ['📁', 'Folder'],
@@ -110,9 +109,10 @@ function getSupabaseLoadError(error, resourceName) {
 }
 
 async function addSignedMediaUrls(items) {
-  return items.map(item => ({
-    ...item,
-    signed_url: supabase.storage.from(STORAGE_BUCKET).getPublicUrl(item.storage_path).data.publicUrl
+  return Promise.all(items.map(async item => {
+    const { data, error } = await supabase.storage.from(STORAGE_BUCKET).createSignedUrl(item.storage_path, 3600)
+    if (error) throw error
+    return { ...item, signed_url: data.signedUrl }
   }))
 }
 
@@ -871,9 +871,9 @@ function AccessGate({ session, roleLoading, authMessage, setAuthMessage, adminEm
       <main className="app-main">
         <section className="access-panel">
           <span className="access-mark">M</span>
-          <h1>Sign back in</h1>
-          <p>The archive is public to browse. Sign in with an approved account to restore member and admin features.</p>
-          {session && !roleLoading && <p className="access-denied">This account is not approved for member features. The archive remains public; request access below or sign out.</p>}
+          <h1>Sign in to My Memories</h1>
+          <p>Only approved members can view the archive. Sign in or request access from the administrator.</p>
+          {session && !roleLoading && <p className="access-denied">This account is not approved to view the archive. Request access below or sign out.</p>}
           {authMessage && <Notice message={authMessage} tone={/created|sent|verify/i.test(authMessage) ? 'success' : 'error'} onDismiss={() => setAuthMessage('')} />}
           <div className="access-modes" role="tablist" aria-label="Account options">
             <button type="button" className={mode === 'signin' ? 'active' : ''} onClick={() => setMode('signin')}>Sign in</button>
@@ -1101,7 +1101,6 @@ export default function App() {
   const [appError, setAppError] = useState('')
   const [loading, setLoading] = useState(true)
   const [selectedCategory, setSelectedCategory] = useState(null)
-  const [signedOutGate, setSignedOutGate] = useState(() => localStorage.getItem(SIGNOUT_GATE_KEY) === 'true')
   const { session, isAdmin, isMember, authReady, roleLoading, authMessage, setAuthMessage, signIn, signUp, signOut, sendPasswordReset, memberName, setMemberName, adminEmail, setAdminEmail, adminPassword, setAdminPassword, passwordRecovery, setPasswordRecovery } = useAdminSession()
 
   async function loadInteractions() {
@@ -1142,8 +1141,8 @@ export default function App() {
     return true
   }
 
-  async function loadAll() {
-    setLoading(true)
+  async function loadAll(quiet = false) {
+    if (!quiet) setLoading(true)
     try {
       const [categoryResult, mediaResult] = await Promise.all([
         supabase.from('categories').select('*').order('created_at'),
@@ -1176,16 +1175,27 @@ export default function App() {
     } catch (error) {
       setAppError(getSupabaseLoadError(error, 'memories'))
     } finally {
-      setLoading(false)
+      if (!quiet) setLoading(false)
     }
   }
 
-  useEffect(() => { if (supabase && authReady && !roleLoading) loadAll() }, [authReady, roleLoading, isMember, session?.user?.id, isAdmin])
+  useEffect(() => { if (supabase && authReady && !roleLoading && isMember && session) loadAll() }, [authReady, roleLoading, isMember, session?.user?.id, isAdmin])
   useEffect(() => {
-    if (!session) return
-    localStorage.removeItem(SIGNOUT_GATE_KEY)
-    setSignedOutGate(false)
-  }, [session?.user?.id])
+    if (isMember) return
+    setCategories([])
+    setMedia([])
+    setMemberProfile(null)
+    setViewers([])
+    setAccessRequests([])
+    setLikes({})
+    setLikeEvents([])
+    setComments({})
+  }, [isMember])
+  useEffect(() => {
+    if (!isMember || !session) return undefined
+    const refreshTimer = window.setInterval(() => loadAll(true), 50 * 60 * 1000)
+    return () => window.clearInterval(refreshTimer)
+  }, [isMember, session?.user?.id, isAdmin])
   if (!supabase) return <main className="login"><h1>My Memories</h1><p className="muted">Supabase is not configured for this deployment yet.</p></main>
   if (passwordRecovery) return <PasswordRecovery onComplete={() => setPasswordRecovery(false)} />
   if (!authReady || roleLoading) return <div className="insta-app gate-app"><main className="app-main"><LoadingState label="Checking account access…" /></main></div>
@@ -1271,13 +1281,6 @@ export default function App() {
     await loadAll()
   }
 
-  async function signOutAndShowLogin() {
-    const signedOut = await signOut()
-    if (!signedOut) return
-    localStorage.setItem(SIGNOUT_GATE_KEY, 'true')
-    setSignedOutGate(true)
-  }
-
   async function toggleLike(item) {
     const currentLike = likes[item.id]?.liked
     const result = currentLike
@@ -1347,7 +1350,7 @@ export default function App() {
     setTab('home')
   }
 
-  if (signedOutGate && !session) return <AccessGate
+  if (!isMember) return <AccessGate
     session={session}
     roleLoading={roleLoading}
     authMessage={authMessage}
@@ -1360,7 +1363,7 @@ export default function App() {
     setMemberName={setMemberName}
     signIn={signIn}
     signUp={signUp}
-    signOut={signOutAndShowLogin}
+    signOut={signOut}
     sendPasswordReset={sendPasswordReset}
     onRequestAccess={requestAccess}
   />
@@ -1414,7 +1417,7 @@ export default function App() {
             {session && <p className="role-badge">{isAdmin ? 'Administrator' : isMember ? 'Approved member' : 'Public visitor'}</p>}
             <p className="profile-bio">Our life, in moments.</p>
             {session
-              ? <button className="soft-button profile-auth-button" aria-label="Sign out" title="Sign out" onClick={signOutAndShowLogin}><NavIcon name="signout" /> Sign out</button>
+              ? <button className="soft-button profile-auth-button" aria-label="Sign out" title="Sign out" onClick={signOut}><NavIcon name="signout" /> Sign out</button>
               : <ProfileAuth adminEmail={adminEmail} setAdminEmail={setAdminEmail} adminPassword={adminPassword} setAdminPassword={setAdminPassword} memberName={memberName} setMemberName={setMemberName} signIn={signIn} signUp={signUp} sendPasswordReset={sendPasswordReset} onRequestAccess={requestAccess} />}
             {isAdmin ? (
               <div className="profile-admin">
