@@ -265,7 +265,7 @@ svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width:
 .profile-login-actions .primary { min-height: 40px; padding: 8px 15px; }
 .icon-action { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
 .icon-action svg { width: 19px; height: 19px; }
-.profile-admin { display: grid; gap: 10px; }
+.profile-admin { display: grid; gap: 10px; margin-top: 14px; }
 .profile-admin h3 { margin-top: 8px; }
 .profile-admin .add { display: flex; gap: 8px; }
 .profile-admin .add input { flex: 1; min-width: 0; }
