@@ -235,15 +235,13 @@ function useAdminSession() {
     setAuthMessage('')
   }
 
-  async function sendMemberSignInLink(event) {
+  async function sendMemberSignInCode(event) {
     event.preventDefault()
     setAuthMessage('')
     const email = adminEmail.trim().toLowerCase()
-    const redirectTo = new URL(import.meta.env.BASE_URL, window.location.origin).toString()
     const { error } = await supabase.auth.signInWithOtp({
       email,
       options: {
-        emailRedirectTo: redirectTo,
         shouldCreateUser: true,
         data: { display_name: memberName.trim() }
       }
@@ -251,10 +249,26 @@ function useAdminSession() {
     if (error) {
       setAuthMessage(/database error saving new user|not approved/i.test(error.message)
         ? 'This email is not approved yet. Contact the administrator for access.'
-        : `Could not send sign-in link: ${error.message}`)
-      return
+        : `Could not send sign-in code: ${error.message}`)
+      return false
     }
-    setAuthMessage(`Sign-in link sent to ${email}. Open the latest email on this device to continue.`)
+    setAuthMessage(`One-time code sent to ${email}. Enter it here to sign in.`)
+    return true
+  }
+
+  async function verifyMemberSignInCode(event, email, token) {
+    event.preventDefault()
+    setAuthMessage('')
+    const { error } = await supabase.auth.verifyOtp({
+      email,
+      token: token.trim(),
+      type: 'email'
+    })
+    if (error) {
+      setAuthMessage(`Could not verify sign-in code: ${error.message}`)
+      return false
+    }
+    return true
   }
 
   async function signUp(event) {
@@ -300,7 +314,7 @@ function useAdminSession() {
     setAuthMessage(error ? error.message : 'Password reset email sent. Open the newest reset email to continue.')
   }
 
-  return { session, isAdmin, isMember, authReady, roleLoading, authMessage, setAuthMessage, signIn, sendMemberSignInLink, signUp, signOut, sendPasswordReset, memberName, setMemberName, adminEmail, setAdminEmail, adminPassword, setAdminPassword, passwordRecovery, setPasswordRecovery }
+  return { session, isAdmin, isMember, authReady, roleLoading, authMessage, setAuthMessage, signIn, sendMemberSignInCode, verifyMemberSignInCode, signUp, signOut, sendPasswordReset, memberName, setMemberName, adminEmail, setAdminEmail, adminPassword, setAdminPassword, passwordRecovery, setPasswordRecovery }
 }
 
 function PasswordRecovery({ onComplete }) {
@@ -876,8 +890,33 @@ function CreateMemory({ categories, isAdmin, onCreated, setTab }) {
   )
 }
 
-function AccessGate({ session, roleLoading, authMessage, setAuthMessage, adminEmail, setAdminEmail, adminPassword, setAdminPassword, memberName, setMemberName, signIn, sendMemberSignInLink, signOut }) {
+function AccessGate({ session, roleLoading, authMessage, setAuthMessage, adminEmail, setAdminEmail, adminPassword, setAdminPassword, memberName, setMemberName, signIn, sendMemberSignInCode, verifyMemberSignInCode, signOut }) {
   const [role, setRole] = useState('user')
+  const [otpEmail, setOtpEmail] = useState('')
+  const [otp, setOtp] = useState('')
+  const [otpSent, setOtpSent] = useState(false)
+
+  async function requestMemberCode(event) {
+    const email = adminEmail.trim().toLowerCase()
+    if (await sendMemberSignInCode(event)) {
+      setOtpEmail(email)
+      setOtp('')
+      setOtpSent(true)
+    }
+  }
+
+  async function verifyMemberCode(event) {
+    await verifyMemberSignInCode(event, otpEmail, otp)
+  }
+
+  function changeRole(event) {
+    setRole(event.target.value)
+    setOtpEmail('')
+    setOtp('')
+    setOtpSent(false)
+    setAuthMessage('')
+  }
+
   return (
     <div className="insta-app gate-app">
       <header className="app-header"><span className="wordmark">My Memories</span></header>
@@ -885,20 +924,26 @@ function AccessGate({ session, roleLoading, authMessage, setAuthMessage, adminEm
         <section className="access-panel">
           <span className="access-mark">M</span>
           <h1>Sign in to My Memories</h1>
-          <p>Users sign in with a link sent to their approved email. Contact the administrator personally if you need access.</p>
+          <p>Users enter a one-time code sent to their approved email. Enter the code here to continue on this device. Contact the administrator personally if you need access.</p>
           {session && !roleLoading && <p className="access-denied">This account is not approved to view the archive. Contact the administrator or sign out.</p>}
-          {authMessage && <Notice message={authMessage} tone={/created|sent|verify/i.test(authMessage) ? 'success' : 'error'} onDismiss={() => setAuthMessage('')} />}
+          {authMessage && <Notice message={authMessage} tone={/one-time code sent to/i.test(authMessage) ? 'success' : 'error'} onDismiss={() => setAuthMessage('')} />}
           <label className="access-role">
             <span>Role</span>
-            <select value={role} onChange={event => { setRole(event.target.value); setAuthMessage('') }}>
+            <select value={role} onChange={changeRole}>
               <option value="user">User</option>
               <option value="admin">Admin</option>
             </select>
           </label>
-          {role === 'user' && <form className="profile-login" onSubmit={sendMemberSignInLink}>
+          {role === 'user' && !otpSent && <form className="profile-login" onSubmit={requestMemberCode}>
             <input value={memberName} onChange={event => setMemberName(event.target.value)} placeholder="Your name" autoComplete="name" aria-label="Your name" maxLength={80} required />
             <input type="email" value={adminEmail} onChange={event => setAdminEmail(event.target.value)} placeholder="Approved email" autoComplete="email" aria-label="Approved email" required />
-            <button className="primary wide-button" type="submit">Send sign-in link</button>
+            <button className="primary wide-button" type="submit">Send one-time code</button>
+          </form>}
+          {role === 'user' && otpSent && <form className="profile-login" onSubmit={verifyMemberCode}>
+            <p className="muted">Enter the code sent to {otpEmail}.</p>
+            <input type="text" inputMode="numeric" autoComplete="one-time-code" value={otp} onChange={event => setOtp(event.target.value.replace(/\D/g, '').slice(0, 6))} placeholder="6-digit code" aria-label="One-time code" pattern="[0-9]{6}" maxLength={6} required />
+            <button className="primary wide-button" type="submit" disabled={otp.length !== 6}>Verify code</button>
+            <button className="soft-button" type="button" onClick={() => { setOtpSent(false); setOtp(''); setAuthMessage('') }}>Change email</button>
           </form>}
           {role === 'admin' && <form className="profile-login" onSubmit={event => signIn(event, true)}>
             <input type="email" value={adminEmail} onChange={event => setAdminEmail(event.target.value)} placeholder="Admin email" autoComplete="username" aria-label="Admin email" required />
@@ -1104,7 +1149,7 @@ export default function App() {
   const [appError, setAppError] = useState('')
   const [loading, setLoading] = useState(true)
   const [selectedCategory, setSelectedCategory] = useState(null)
-  const { session, isAdmin, isMember, authReady, roleLoading, authMessage, setAuthMessage, signIn, sendMemberSignInLink, signUp, signOut, sendPasswordReset, memberName, setMemberName, adminEmail, setAdminEmail, adminPassword, setAdminPassword, passwordRecovery, setPasswordRecovery } = useAdminSession()
+  const { session, isAdmin, isMember, authReady, roleLoading, authMessage, setAuthMessage, signIn, sendMemberSignInCode, verifyMemberSignInCode, signUp, signOut, sendPasswordReset, memberName, setMemberName, adminEmail, setAdminEmail, adminPassword, setAdminPassword, passwordRecovery, setPasswordRecovery } = useAdminSession()
 
   async function loadInteractions() {
     if (!session || !isMember) {
@@ -1365,7 +1410,8 @@ export default function App() {
     memberName={memberName}
     setMemberName={setMemberName}
     signIn={signIn}
-    sendMemberSignInLink={sendMemberSignInLink}
+    sendMemberSignInCode={sendMemberSignInCode}
+    verifyMemberSignInCode={verifyMemberSignInCode}
     signOut={signOut}
   />
 

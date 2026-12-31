@@ -13,7 +13,7 @@ Private, shared memories archive. Visitors must sign in with an administrator-ap
 
 The deprecated `supabase/public_read_access.sql` and `supabase/social_interactions.sql` scripts are superseded by `private_membership.sql`; do not use them for a new setup.
 
-Visitors must sign in before viewing the archive. Users enter their name and administrator-approved email to receive a sign-in link; the admin signs in with the configured email and password. Contact the administrator personally to request access so they can add the email to the approved list. From the profile, the administrator can manage users, categories, and posts. Categories contain posts directly; the old albums remain only as a compatibility layer for existing rows. Configure Supabase email delivery and the app URL under Authentication > URL Configuration for sign-in links.
+Visitors must sign in before viewing the archive. Users enter their name and administrator-approved email, receive a six-digit code at that email, and enter it on the same device; the admin signs in with the configured email and password. Contact the administrator personally to request access so they can add the email to the approved list. From the profile, the administrator can manage users, categories, and posts. Categories contain posts directly; the old albums remain only as a compatibility layer for existing rows. Configure Supabase email delivery and the Authentication > Email Templates > Magic Link template to include `{{ .Token }}` for the code-based flow.
 
 ## 2. Run locally
 
