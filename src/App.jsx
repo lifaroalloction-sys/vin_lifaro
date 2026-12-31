@@ -203,7 +203,7 @@ function useAdminSession() {
         setIsAdmin(adminResult.data === true)
         setIsMember(memberResult.data === true)
         setRoleLoading(false)
-        if (!memberResult.data) setAuthMessage('This email is not approved yet. Request access from this page.')
+        if (!memberResult.data) setAuthMessage('This email is not approved yet. Contact the administrator for access.')
       }
     }).catch(error => {
       if (active) {
@@ -216,7 +216,7 @@ function useAdminSession() {
     return () => { active = false }
   }, [session])
 
-  async function signIn(event) {
+  async function signIn(event, adminOnly = false) {
     event.preventDefault()
     setAuthMessage('')
     const email = adminEmail.trim().toLowerCase()
@@ -225,14 +225,36 @@ function useAdminSession() {
       setAuthMessage(`Sign-in failed: ${error.message}`)
       return
     }
-    const { data, error: roleError } = await supabase.rpc('is_member')
+    const { data, error: roleError } = await supabase.rpc(adminOnly ? 'is_admin' : 'is_member')
     if (roleError || data !== true) {
       await supabase.auth.signOut()
-      setAuthMessage(roleError ? roleError.message : 'This email is not approved yet. Request access from this page.')
+      setAuthMessage(roleError ? roleError.message : adminOnly ? 'This account is not an administrator.' : 'This email is not approved yet. Contact the administrator for access.')
       return
     }
     setAdminPassword('')
     setAuthMessage('')
+  }
+
+  async function sendMemberSignInLink(event) {
+    event.preventDefault()
+    setAuthMessage('')
+    const email = adminEmail.trim().toLowerCase()
+    const redirectTo = new URL(import.meta.env.BASE_URL, window.location.origin).toString()
+    const { error } = await supabase.auth.signInWithOtp({
+      email,
+      options: {
+        emailRedirectTo: redirectTo,
+        shouldCreateUser: true,
+        data: { display_name: memberName.trim() }
+      }
+    })
+    if (error) {
+      setAuthMessage(/database error saving new user|not approved/i.test(error.message)
+        ? 'This email is not approved yet. Contact the administrator for access.'
+        : `Could not send sign-in link: ${error.message}`)
+      return
+    }
+    setAuthMessage(`Sign-in link sent to ${email}. Open the latest email on this device to continue.`)
   }
 
   async function signUp(event) {
@@ -278,7 +300,7 @@ function useAdminSession() {
     setAuthMessage(error ? error.message : 'Password reset email sent. Open the newest reset email to continue.')
   }
 
-  return { session, isAdmin, isMember, authReady, roleLoading, authMessage, setAuthMessage, signIn, signUp, signOut, sendPasswordReset, memberName, setMemberName, adminEmail, setAdminEmail, adminPassword, setAdminPassword, passwordRecovery, setPasswordRecovery }
+  return { session, isAdmin, isMember, authReady, roleLoading, authMessage, setAuthMessage, signIn, sendMemberSignInLink, signUp, signOut, sendPasswordReset, memberName, setMemberName, adminEmail, setAdminEmail, adminPassword, setAdminPassword, passwordRecovery, setPasswordRecovery }
 }
 
 function PasswordRecovery({ onComplete }) {
@@ -854,17 +876,8 @@ function CreateMemory({ categories, isAdmin, onCreated, setTab }) {
   )
 }
 
-function AccessGate({ session, roleLoading, authMessage, setAuthMessage, adminEmail, setAdminEmail, adminPassword, setAdminPassword, memberName, setMemberName, signIn, signUp, signOut, sendPasswordReset, onRequestAccess }) {
-  const [mode, setMode] = useState('signin')
-  const [requestMessage, setRequestMessage] = useState('')
-  const [requestSent, setRequestSent] = useState(false)
-
-  async function submitRequest(event) {
-    event.preventDefault()
-    const sent = await onRequestAccess(memberName.trim(), adminEmail.trim().toLowerCase(), requestMessage.trim())
-    if (sent) setRequestSent(true)
-  }
-
+function AccessGate({ session, roleLoading, authMessage, setAuthMessage, adminEmail, setAdminEmail, adminPassword, setAdminPassword, memberName, setMemberName, signIn, sendMemberSignInLink, signOut }) {
+  const [role, setRole] = useState('user')
   return (
     <div className="insta-app gate-app">
       <header className="app-header"><span className="wordmark">My Memories</span></header>
@@ -872,36 +885,26 @@ function AccessGate({ session, roleLoading, authMessage, setAuthMessage, adminEm
         <section className="access-panel">
           <span className="access-mark">M</span>
           <h1>Sign in to My Memories</h1>
-          <p>Only approved members can view the archive. Sign in or request access from the administrator.</p>
-          {session && !roleLoading && <p className="access-denied">This account is not approved to view the archive. Request access below or sign out.</p>}
+          <p>Users sign in with a link sent to their approved email. Contact the administrator personally if you need access.</p>
+          {session && !roleLoading && <p className="access-denied">This account is not approved to view the archive. Contact the administrator or sign out.</p>}
           {authMessage && <Notice message={authMessage} tone={/created|sent|verify/i.test(authMessage) ? 'success' : 'error'} onDismiss={() => setAuthMessage('')} />}
-          <div className="access-modes" role="tablist" aria-label="Account options">
-            <button type="button" className={mode === 'signin' ? 'active' : ''} onClick={() => setMode('signin')}>Sign in</button>
-            <button type="button" className={mode === 'signup' ? 'active' : ''} onClick={() => setMode('signup')}>Create account</button>
-            <button type="button" className={mode === 'request' ? 'active' : ''} onClick={() => setMode('request')}>Request access</button>
-          </div>
-          {mode === 'signin' && <form className="profile-login" onSubmit={signIn}>
-            <input type="email" value={adminEmail} onChange={event => setAdminEmail(event.target.value)} placeholder="Email" autoComplete="username" aria-label="Email" required />
-            <input type="password" value={adminPassword} onChange={event => setAdminPassword(event.target.value)} placeholder="Password" autoComplete="current-password" aria-label="Password" required />
-            <div className="access-signin-actions">
-              <button className="primary wide-button" type="submit">Sign in</button>
-              <button className="icon-button subtle-icon" type="button" aria-label="Reset password" title="Reset password" onClick={sendPasswordReset}><NavIcon name="reset" /></button>
-            </div>
-          </form>}
-          {mode === 'signup' && <form className="profile-login" onSubmit={signUp}>
-            <input value={memberName} onChange={event => setMemberName(event.target.value)} placeholder="Your name" aria-label="Your name" maxLength={80} required />
+          <label className="access-role">
+            <span>Role</span>
+            <select value={role} onChange={event => { setRole(event.target.value); setAuthMessage('') }}>
+              <option value="user">User</option>
+              <option value="admin">Admin</option>
+            </select>
+          </label>
+          {role === 'user' && <form className="profile-login" onSubmit={sendMemberSignInLink}>
+            <input value={memberName} onChange={event => setMemberName(event.target.value)} placeholder="Your name" autoComplete="name" aria-label="Your name" maxLength={80} required />
             <input type="email" value={adminEmail} onChange={event => setAdminEmail(event.target.value)} placeholder="Approved email" autoComplete="email" aria-label="Approved email" required />
-            <input type="password" value={adminPassword} onChange={event => setAdminPassword(event.target.value)} placeholder="Create password" autoComplete="new-password" aria-label="Create password" minLength={8} required />
-            <button className="primary wide-button" type="submit">Create account</button>
+            <button className="primary wide-button" type="submit">Send sign-in link</button>
           </form>}
-          {mode === 'request' && (requestSent
-            ? <Notice message="Access request sent to Admin Vinoth Kumar for review." tone="success" onDismiss={() => setRequestSent(false)} />
-            : <form className="profile-login" onSubmit={submitRequest}>
-              <input value={memberName} onChange={event => setMemberName(event.target.value)} placeholder="Your name" aria-label="Your name" maxLength={80} required />
-              <input type="email" value={adminEmail} onChange={event => setAdminEmail(event.target.value)} placeholder="Email" autoComplete="email" aria-label="Email" required />
-              <textarea value={requestMessage} onChange={event => setRequestMessage(event.target.value)} placeholder="Message to Admin Vinoth Kumar (optional)" aria-label="Request message" maxLength={500} rows="3" />
-              <button className="primary wide-button" type="submit">Send request</button>
-            </form>)}
+          {role === 'admin' && <form className="profile-login" onSubmit={event => signIn(event, true)}>
+            <input type="email" value={adminEmail} onChange={event => setAdminEmail(event.target.value)} placeholder="Admin email" autoComplete="username" aria-label="Admin email" required />
+            <input type="password" value={adminPassword} onChange={event => setAdminPassword(event.target.value)} placeholder="Password" autoComplete="current-password" aria-label="Password" required />
+            <button className="primary wide-button" type="submit">Admin sign in</button>
+          </form>}
           {session && <button className="soft-button access-signout" onClick={signOut}><NavIcon name="signout" /> Sign out</button>}
         </section>
       </main>
@@ -1101,7 +1104,7 @@ export default function App() {
   const [appError, setAppError] = useState('')
   const [loading, setLoading] = useState(true)
   const [selectedCategory, setSelectedCategory] = useState(null)
-  const { session, isAdmin, isMember, authReady, roleLoading, authMessage, setAuthMessage, signIn, signUp, signOut, sendPasswordReset, memberName, setMemberName, adminEmail, setAdminEmail, adminPassword, setAdminPassword, passwordRecovery, setPasswordRecovery } = useAdminSession()
+  const { session, isAdmin, isMember, authReady, roleLoading, authMessage, setAuthMessage, signIn, sendMemberSignInLink, signUp, signOut, sendPasswordReset, memberName, setMemberName, adminEmail, setAdminEmail, adminPassword, setAdminPassword, passwordRecovery, setPasswordRecovery } = useAdminSession()
 
   async function loadInteractions() {
     if (!session || !isMember) {
@@ -1362,10 +1365,8 @@ export default function App() {
     memberName={memberName}
     setMemberName={setMemberName}
     signIn={signIn}
-    signUp={signUp}
+    sendMemberSignInLink={sendMemberSignInLink}
     signOut={signOut}
-    sendPasswordReset={sendPasswordReset}
-    onRequestAccess={requestAccess}
   />
 
   return (

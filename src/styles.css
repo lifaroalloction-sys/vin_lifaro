@@ -316,6 +316,8 @@ svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width:
 .access-panel > p { color: var(--muted); }
 .access-panel .notice { margin: 0; }
 .access-denied { padding: 10px; border-radius: 10px; background: #fff4ed; color: #9c3d25 !important; font-size: 13px; }
+.access-role { display: grid; gap: 5px; color: var(--muted); font-size: 12px; font-weight: 700; }
+.access-role select { width: 100%; min-height: 44px; padding: 9px 11px; border: 1px solid var(--line); border-radius: 10px; background: white; color: var(--ink); }
 .access-modes { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 4px; padding: 4px; border-radius: 12px; background: #f2f3f9; }
 .access-modes button { min-height: 38px; padding: 5px; border: 0; border-radius: 9px; background: transparent; color: var(--muted); font-size: 12px; font-weight: 700; }
 .access-modes button.active { background: white; color: var(--ink); box-shadow: 0 1px 5px rgba(20,21,31,.08); }
