@@ -968,6 +968,9 @@ function AdminAccessPanel({ viewers, accessRequests, adminEmail, onAddViewer, on
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
+  const [passwordEditEmail, setPasswordEditEmail] = useState('')
+  const [passwordEditValue, setPasswordEditValue] = useState('')
+  const [passwordSaving, setPasswordSaving] = useState(false)
 
   async function addViewer(event) {
     event.preventDefault()
@@ -983,6 +986,25 @@ function AdminAccessPanel({ viewers, accessRequests, adminEmail, onAddViewer, on
       setPassword('')
     } catch (addError) {
       setError(addError.message)
+    }
+  }
+
+  async function updateViewerPassword(event, viewer) {
+    event.preventDefault()
+    setError('')
+    setSuccess('')
+    setPasswordSaving(true)
+    try {
+      const result = await onAddViewer(viewer.display_name || viewer.email, viewer.email, passwordEditValue)
+      setSuccess(result?.created
+        ? `Account created for ${viewer.email}. Share the password privately.`
+        : `Password updated for ${viewer.email}. Share it privately.`)
+      setPasswordEditEmail('')
+      setPasswordEditValue('')
+    } catch (updateError) {
+      setError(updateError.message)
+    } finally {
+      setPasswordSaving(false)
     }
   }
 
@@ -1003,11 +1025,30 @@ function AdminAccessPanel({ viewers, accessRequests, adminEmail, onAddViewer, on
           <span className="viewer-avatar">A</span>
           <span><strong>Administrator</strong><small>{adminEmail}</small></span>
         </div>
-        {viewers.map(viewer => <div className="viewer-row" key={viewer.email}>
-          <span className="viewer-avatar">{(viewer.display_name || viewer.email)[0].toUpperCase()}</span>
-          <span><strong>{viewer.display_name || 'Approved member'}</strong><small>{viewer.email}</small></span>
-          <button className="icon-button subtle-icon danger-icon" aria-label={`Remove ${viewer.email}`} title="Remove approved user" onClick={() => onRemoveViewer(viewer)}><NavIcon name="delete" /></button>
-        </div>)}
+        {viewers.map(viewer => {
+          const editingPassword = passwordEditEmail === viewer.email
+          return <div className={`viewer-row${editingPassword ? ' viewer-row-editing' : ''}`} key={viewer.email}>
+            <span className="viewer-avatar">{(viewer.display_name || viewer.email)[0].toUpperCase()}</span>
+            <span><strong>{viewer.display_name || 'Approved member'}</strong><small>{viewer.email}</small></span>
+            <div className="viewer-row-actions">
+              <button className="viewer-password-toggle" type="button" onClick={() => {
+                setError('')
+                setSuccess('')
+                setPasswordEditValue('')
+                setPasswordEditEmail(editingPassword ? '' : viewer.email)
+              }}>{editingPassword ? 'Cancel' : <><NavIcon name="edit" /> Change password</>}</button>
+              <button className="icon-button subtle-icon danger-icon" aria-label={`Remove ${viewer.email}`} title="Remove approved user" onClick={() => onRemoveViewer(viewer)}><NavIcon name="delete" /></button>
+            </div>
+            {editingPassword && <form className="viewer-password-form" onSubmit={event => updateViewerPassword(event, viewer)}>
+              <input type="password" value={passwordEditValue} onChange={event => setPasswordEditValue(event.target.value)} placeholder="New password (8+ characters)" aria-label={`New password for ${viewer.email}`} autoComplete="new-password" minLength={8} maxLength={128} required />
+              <button className="icon-button primary" type="submit" aria-label="Save password" title="Save password" disabled={passwordSaving}><NavIcon name="publish" /></button>
+              <button className="icon-button subtle-icon" type="button" aria-label="Cancel password change" title="Cancel" disabled={passwordSaving} onClick={() => {
+                setPasswordEditEmail('')
+                setPasswordEditValue('')
+              }}><NavIcon name="close" /></button>
+            </form>}
+          </div>
+        })}
         {!viewers.length && <p className="muted">No approved members yet.</p>}
       </div>
       <h3>Access requests <span className="request-count">{accessRequests.length}</span></h3>

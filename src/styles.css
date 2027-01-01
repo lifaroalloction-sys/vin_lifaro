@@ -297,9 +297,15 @@ svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width:
 .viewer-add-form input { width: 100%; min-width: 0; min-height: 42px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; }
 .viewer-list { display: grid; gap: 7px; }
 .viewer-row, .request-row { display: flex; min-width: 0; align-items: center; gap: 10px; padding: 9px; border: 1px solid var(--line); border-radius: 12px; }
+.viewer-row-editing { flex-wrap: wrap; }
 .viewer-avatar { display: grid; width: 38px; height: 38px; flex: 0 0 auto; place-items: center; border-radius: 50%; background: #f2f3f9; color: var(--purple); font-weight: 800; }
 .viewer-row > span:nth-child(2), .request-row > div { display: grid; min-width: 0; flex: 1; }
 .viewer-row small, .request-row small { overflow-wrap: anywhere; color: var(--muted); font-size: 12px; }
+.viewer-row-actions { display: flex; align-items: center; gap: 4px; }
+.viewer-password-toggle { display: inline-flex; min-height: 38px; align-items: center; gap: 5px; padding: 7px 9px; border: 1px solid var(--line); border-radius: 10px; background: transparent; color: var(--ink); font-size: 12px; white-space: nowrap; }
+.viewer-password-toggle svg { width: 16px; height: 16px; }
+.viewer-password-form { display: grid; flex: 1 0 100%; grid-template-columns: minmax(0,1fr) 40px 40px; gap: 7px; }
+.viewer-password-form input { width: 100%; min-width: 0; min-height: 42px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; }
 .request-row { align-items: flex-start; justify-content: space-between; }
 .request-row p { margin-top: 5px; overflow-wrap: anywhere; color: var(--muted); font-size: 13px; }
 .request-count { display: inline-grid; min-width: 24px; height: 24px; place-items: center; padding: 0 6px; border-radius: 999px; background: #f2f3f9; color: var(--muted); font-size: 12px; }
