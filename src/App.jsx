@@ -259,6 +259,7 @@ function useAdminSession() {
     const { error } = await supabase.auth.signInWithOtp({
       email,
       options: {
+        emailRedirectTo: new URL(import.meta.env.BASE_URL, window.location.origin).toString(),
         shouldCreateUser: true,
         data: { display_name: memberName.trim() }
       }
@@ -530,7 +531,9 @@ function AlbumView({ album, onBack, isAdmin }) {
   async function load() {
     setLoading(true)
     try {
-      const { data, error: loadError } = await supabase.from('media').select('*').eq('album_id', album.id).order('created_at', { ascending: false })
+      const { data, error: loadError } = await supabase.from('media').select('*').eq('album_id', album.id)
+        .order('taken_on', { ascending: false, nullsFirst: false })
+        .order('created_at', { ascending: false })
       if (loadError) throw loadError
       setMedia(await addSignedMediaUrls(data || []))
     } catch (loadError) {
@@ -1211,7 +1214,9 @@ export default function App() {
     try {
       const [categoryResult, mediaResult] = await Promise.all([
         supabase.from('categories').select('*').order('created_at'),
-        supabase.from('media').select('*').order('created_at', { ascending: false })
+        supabase.from('media').select('*')
+          .order('taken_on', { ascending: false, nullsFirst: false })
+          .order('created_at', { ascending: false })
       ])
       const loadError = categoryResult.error || mediaResult.error
       if (loadError) throw loadError

@@ -13,7 +13,7 @@ Private, shared memories archive. Visitors must sign in with an administrator-ap
 
 The deprecated `supabase/public_read_access.sql` and `supabase/social_interactions.sql` scripts are superseded by `private_membership.sql`; do not use them for a new setup.
 
-Visitors must sign in before viewing the archive. Users enter their name and email; the app sends an OTP only if the email is approved. Otherwise, it records a pending request visible under Admin Tools, and no OTP email is sent. The admin signs in with the configured email and password, reviews requests, and manages users, categories, and posts. Categories contain posts directly; the old albums remain only as a compatibility layer for existing rows. Configure Supabase email delivery and the Authentication > Email Templates > Magic Link template to include `{{ .Token }}` for the code-based flow.
+Visitors must sign in before viewing the archive. Users enter their name and email; the app sends an OTP only if the email is approved. Otherwise, it records a pending request visible under Admin Tools, and no OTP email is sent. The admin signs in with the configured email and password, reviews requests, and manages users, categories, and posts. Categories contain posts directly; the old albums remain only as a compatibility layer for existing rows. For numeric OTP emails, open Authentication > Email Templates > Magic Link and use `{{ .Token }}` in the message body instead of `{{ .ConfirmationURL }}`. Set Authentication > URL Configuration's Site URL to `https://lifaroalloction-sys.github.io/vin_lifaro/` and allow that URL as a redirect. The app supplies this redirect when requesting OTPs so a confirmation link (if one is still sent) returns to the deployed app rather than a 404.
 
 ## 2. Run locally
 
