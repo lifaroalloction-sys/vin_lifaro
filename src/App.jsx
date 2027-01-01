@@ -965,15 +965,22 @@ function ProfileAuth({ adminEmail, setAdminEmail, adminPassword, setAdminPasswor
 function AdminAccessPanel({ viewers, accessRequests, adminEmail, onAddViewer, onApproveRequest, onRemoveViewer }) {
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
   const [error, setError] = useState('')
+  const [success, setSuccess] = useState('')
 
   async function addViewer(event) {
     event.preventDefault()
     setError('')
+    setSuccess('')
     try {
-      await onAddViewer(name.trim(), email.trim().toLowerCase())
+      const result = await onAddViewer(name.trim(), email.trim().toLowerCase(), password)
+      setSuccess(result?.created
+        ? 'Account created. Share the password privately.'
+        : 'Password updated. Share it privately with the user.')
       setName('')
       setEmail('')
+      setPassword('')
     } catch (addError) {
       setError(addError.message)
     }
@@ -982,13 +989,15 @@ function AdminAccessPanel({ viewers, accessRequests, adminEmail, onAddViewer, on
   return (
     <section className="admin-access-panel">
       <h3>Approved users</h3>
-      <p className="muted">After approving a user, create their account in Supabase Authentication → Users and share their password privately. User sign-in does not send OTP emails.</p>
+      <p className="muted">Set a password here for an approved user. Share it privately; sign-in does not send OTP emails.</p>
       <form className="viewer-add-form" onSubmit={addViewer}>
         <input value={name} onChange={event => setName(event.target.value)} placeholder="User name" aria-label="User name" maxLength={80} required />
         <input type="email" value={email} onChange={event => setEmail(event.target.value)} placeholder="User email" aria-label="User email" required />
-        <button className="icon-button primary" type="submit" aria-label="Approve user" title="Approve user"><NavIcon name="add" /></button>
+        <input type="password" value={password} onChange={event => setPassword(event.target.value)} placeholder="Temporary password (8+ characters)" aria-label="Temporary password" autoComplete="new-password" minLength={8} maxLength={128} required />
+        <button className="icon-button primary" type="submit" aria-label="Approve and set password" title="Approve user and set password"><NavIcon name="add" /></button>
       </form>
       {error && <Notice message={error} onDismiss={() => setError('')} />}
+      {success && <Notice message={success} tone="success" onDismiss={() => setSuccess('')} />}
       <div className="viewer-list">
         <div className="viewer-row">
           <span className="viewer-avatar">A</span>
@@ -1002,6 +1011,7 @@ function AdminAccessPanel({ viewers, accessRequests, adminEmail, onAddViewer, on
         {!viewers.length && <p className="muted">No approved members yet.</p>}
       </div>
       <h3>Access requests <span className="request-count">{accessRequests.length}</span></h3>
+      {accessRequests.length > 0 && <p className="muted">After approving a request, use the form above to set the user’s password and create their account.</p>}
       <div className="viewer-list">
         {accessRequests.map(request => <div className="request-row" key={request.id}>
           <div><strong>{request.display_name}</strong><small>{request.email}</small>{request.message && <p>{request.message}</p>}</div>
@@ -1310,10 +1320,21 @@ export default function App() {
     return true
   }
 
-  async function addViewer(name, email) {
-    const { error } = await supabase.from('viewers').insert({ email, display_name: name })
-    if (error) throw error
+  async function addViewer(name, email, password) {
+    const { data, error } = await supabase.functions.invoke('admin-provision-user', {
+      body: { displayName: name, email, password }
+    })
+    if (error) {
+      const response = error.context
+      if (response instanceof Response) {
+        const details = await response.json().catch(() => ({}))
+        throw new Error(details.error || error.message)
+      }
+      throw error
+    }
+    if (data?.error) throw new Error(data.error)
     await loadAll()
+    return data
   }
 
   async function approveRequest(request) {

@@ -293,7 +293,7 @@ svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width:
 .admin-archive-status { display: grid; gap: 10px; margin-top: 8px; }
 .admin-archive-status > p { padding: 11px; border: 1px solid var(--line); border-radius: 12px; color: var(--muted); }
 .admin-archive-status h3:not(:first-child) { margin-top: 8px; }
-.viewer-add-form { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1.3fr) 40px; gap: 7px; }
+.viewer-add-form { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1.3fr) minmax(0,1.2fr) 40px; gap: 7px; }
 .viewer-add-form input { width: 100%; min-width: 0; min-height: 42px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; }
 .viewer-list { display: grid; gap: 7px; }
 .viewer-row, .request-row { display: flex; min-width: 0; align-items: center; gap: 10px; padding: 9px; border: 1px solid var(--line); border-radius: 12px; }
@@ -404,6 +404,8 @@ svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width:
 	.create-photo { min-height: 190px; }
 	.profile-stats strong { font-size: 17px; }
 	.profile-stats span { font-size: 11px; }
+	.viewer-add-form { grid-template-columns: minmax(0,1fr); }
+	.viewer-add-form button { justify-self: end; }
 	.grid, .media-grid { grid-template-columns: minmax(0,1fr); }
 	.collection-heading h1, .album-heading h1 { font-size: 24px; }
 }
