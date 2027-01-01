@@ -290,6 +290,9 @@ svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width:
 .category-back { margin: 0 0 0 auto; white-space: nowrap; }
 .admin-access-panel { display: grid; gap: 10px; margin-top: 8px; }
 .admin-access-panel h3 { display: flex; align-items: center; gap: 8px; }
+.admin-archive-status { display: grid; gap: 10px; margin-top: 8px; }
+.admin-archive-status > p { padding: 11px; border: 1px solid var(--line); border-radius: 12px; color: var(--muted); }
+.admin-archive-status h3:not(:first-child) { margin-top: 8px; }
 .viewer-add-form { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1.3fr) 40px; gap: 7px; }
 .viewer-add-form input { width: 100%; min-width: 0; min-height: 42px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; }
 .viewer-list { display: grid; gap: 7px; }

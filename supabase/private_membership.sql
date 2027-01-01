@@ -28,6 +28,17 @@ create unique index if not exists access_requests_one_pending_per_email
   on public.access_requests (lower(email))
   where status = 'pending';
 
+create table if not exists public.member_login_history (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  user_email text not null,
+  user_name text not null,
+  logged_in_at timestamptz not null default now()
+);
+
+create index if not exists member_login_history_logged_in_idx
+  on public.member_login_history (logged_in_at desc);
+
 create or replace function public.normalize_approved_email()
 returns trigger
 language plpgsql
@@ -113,9 +124,35 @@ begin
 end
 $$;
 
+create or replace function public.record_member_login()
+returns void
+language plpgsql security definer
+set search_path = public
+as $$
+declare
+  v_email text := lower(trim(auth.jwt() ->> 'email'));
+  v_name text;
+begin
+  if auth.uid() is null or not public.is_member() then
+    raise exception 'Approved membership is required';
+  end if;
+
+  select coalesce(
+    (select profile.display_name from public.member_profiles as profile where profile.user_id = auth.uid()),
+    (select viewer.display_name from public.viewers as viewer where lower(trim(viewer.email)) = v_email),
+    case when public.is_admin() then 'Administrator' else v_email end
+  ) into v_name;
+
+  insert into public.member_login_history (user_id, user_email, user_name)
+  values (auth.uid(), v_email, v_name);
+end
+$$;
+
 revoke all on function public.email_allowed(text) from public, anon, authenticated;
 revoke all on function public.prepare_member_sign_in(text, text) from public, anon, authenticated;
 grant execute on function public.prepare_member_sign_in(text, text) to anon, authenticated;
+revoke all on function public.record_member_login() from public, anon;
+grant execute on function public.record_member_login() to authenticated;
 revoke all on function public.is_admin(), public.is_member() from public, anon;
 grant execute on function public.is_admin(), public.is_member() to authenticated;
 
@@ -181,6 +218,13 @@ create policy "admin read member profiles" on public.member_profiles
   using (public.is_admin());
 revoke all on public.member_profiles from anon, authenticated;
 grant select on public.member_profiles to authenticated;
+
+alter table public.member_login_history enable row level security;
+drop policy if exists "admin read login history" on public.member_login_history;
+create policy "admin read login history" on public.member_login_history
+  for select to authenticated using (public.is_admin());
+revoke all on public.member_login_history from anon, authenticated;
+grant select on public.member_login_history to authenticated;
 
 alter table public.viewers enable row level security;
 drop policy if exists "admin manage viewers" on public.viewers;
@@ -425,3 +469,27 @@ create policy "members read memory files" on storage.objects
   using (bucket_id = 'memories' and public.is_member());
 revoke all on storage.objects from anon;
 grant select on storage.objects to authenticated;
+
+create or replace function public.archive_storage_usage()
+returns table (used_bytes bigint, quota_bytes bigint)
+language plpgsql stable security definer
+set search_path = public, storage
+as $$
+begin
+  if not public.is_admin() then
+    raise exception 'Administrator access is required';
+  end if;
+
+  return query
+    select coalesce(sum(
+      case
+        when objects.metadata ->> 'size' ~ '^[0-9]+$' then (objects.metadata ->> 'size')::bigint
+        else 0
+      end
+    ), 0)::bigint, 1073741824::bigint
+    from storage.objects as objects
+    where objects.bucket_id = 'memories';
+end
+$$;
+revoke all on function public.archive_storage_usage() from public, anon;
+grant execute on function public.archive_storage_usage() to authenticated;

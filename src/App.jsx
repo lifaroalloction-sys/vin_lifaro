@@ -220,6 +220,23 @@ function useAdminSession() {
     event.preventDefault()
     setAuthMessage('')
     const email = adminEmail.trim().toLowerCase()
+    if (!adminOnly) {
+      const { data: approved, error: approvalError } = await supabase.rpc('prepare_member_sign_in', {
+        p_display_name: memberName.trim(),
+        p_email: email
+      })
+      if (approvalError) {
+        setAuthMessage(`Could not check approval status: ${approvalError.message}`)
+        return
+      }
+      if (approved !== true) {
+        setAuthMessage(approved === false
+          ? 'Admin Vinoth Kumar has not added you as an approved user. Your request is saved for admin review.'
+          : 'Could not confirm approval status. Please contact Admin Vinoth Kumar.')
+        return
+      }
+    }
+
     const { error } = await supabase.auth.signInWithPassword({ email, password: adminPassword })
     if (error) {
       setAuthMessage(`Sign-in failed: ${error.message}`)
@@ -231,62 +248,9 @@ function useAdminSession() {
       setAuthMessage(roleError ? roleError.message : adminOnly ? 'This account is not an administrator.' : 'This email is not approved yet. Contact the administrator for access.')
       return
     }
+    const { error: historyError } = await supabase.rpc('record_member_login')
     setAdminPassword('')
-    setAuthMessage('')
-  }
-
-  async function sendMemberSignInCode(event) {
-    event.preventDefault()
-    setAuthMessage('')
-    const email = adminEmail.trim().toLowerCase()
-    const { data: approved, error: approvalError } = await supabase.rpc('prepare_member_sign_in', {
-      p_display_name: memberName.trim(),
-      p_email: email
-    })
-    if (approvalError) {
-      setAuthMessage(`Could not check approval status: ${approvalError.message}`)
-      return false
-    }
-    if (approved === false) {
-      setAuthMessage('Admin Vinoth Kumar has not added you as an approved user. Your request is saved for admin review; try again after approval.')
-      return false
-    }
-    if (approved !== true) {
-      setAuthMessage('Could not confirm approval status. Please contact Admin Vinoth Kumar.')
-      return false
-    }
-
-    const { error } = await supabase.auth.signInWithOtp({
-      email,
-      options: {
-        emailRedirectTo: new URL(import.meta.env.BASE_URL, window.location.origin).toString(),
-        shouldCreateUser: true,
-        data: { display_name: memberName.trim() }
-      }
-    })
-    if (error) {
-      setAuthMessage(/database error saving new user|not approved/i.test(error.message)
-        ? 'This email is not approved yet. Contact the administrator for access.'
-        : `Could not send sign-in code: ${error.message}`)
-      return false
-    }
-    setAuthMessage(`One-time code sent to ${email}. Enter it here to sign in.`)
-    return true
-  }
-
-  async function verifyMemberSignInCode(event, email, token) {
-    event.preventDefault()
-    setAuthMessage('')
-    const { error } = await supabase.auth.verifyOtp({
-      email,
-      token: token.trim(),
-      type: 'email'
-    })
-    if (error) {
-      setAuthMessage(`Could not verify sign-in code: ${error.message}`)
-      return false
-    }
-    return true
+    setAuthMessage(historyError ? `Signed in, but login history could not be recorded: ${historyError.message}` : '')
   }
 
   async function signUp(event) {
@@ -332,7 +296,7 @@ function useAdminSession() {
     setAuthMessage(error ? error.message : 'Password reset email sent. Open the newest reset email to continue.')
   }
 
-  return { session, isAdmin, isMember, authReady, roleLoading, authMessage, setAuthMessage, signIn, sendMemberSignInCode, verifyMemberSignInCode, signUp, signOut, sendPasswordReset, memberName, setMemberName, adminEmail, setAdminEmail, adminPassword, setAdminPassword, passwordRecovery, setPasswordRecovery }
+  return { session, isAdmin, isMember, authReady, roleLoading, authMessage, setAuthMessage, signIn, signUp, signOut, sendPasswordReset, memberName, setMemberName, adminEmail, setAdminEmail, adminPassword, setAdminPassword, passwordRecovery, setPasswordRecovery }
 }
 
 function PasswordRecovery({ onComplete }) {
@@ -910,30 +874,11 @@ function CreateMemory({ categories, isAdmin, onCreated, setTab }) {
   )
 }
 
-function AccessGate({ session, roleLoading, authMessage, setAuthMessage, adminEmail, setAdminEmail, adminPassword, setAdminPassword, memberName, setMemberName, signIn, sendMemberSignInCode, verifyMemberSignInCode, signOut }) {
+function AccessGate({ session, roleLoading, authMessage, setAuthMessage, adminEmail, setAdminEmail, adminPassword, setAdminPassword, memberName, setMemberName, signIn, signOut }) {
   const [role, setRole] = useState('user')
-  const [otpEmail, setOtpEmail] = useState('')
-  const [otp, setOtp] = useState('')
-  const [otpSent, setOtpSent] = useState(false)
-
-  async function requestMemberCode(event) {
-    const email = adminEmail.trim().toLowerCase()
-    if (await sendMemberSignInCode(event)) {
-      setOtpEmail(email)
-      setOtp('')
-      setOtpSent(true)
-    }
-  }
-
-  async function verifyMemberCode(event) {
-    await verifyMemberSignInCode(event, otpEmail, otp)
-  }
 
   function changeRole(event) {
     setRole(event.target.value)
-    setOtpEmail('')
-    setOtp('')
-    setOtpSent(false)
     setAuthMessage('')
   }
 
@@ -944,9 +889,9 @@ function AccessGate({ session, roleLoading, authMessage, setAuthMessage, adminEm
         <section className="access-panel">
           <span className="access-mark">M</span>
           <h1>Sign in to My Memories</h1>
-          <p>Users enter a one-time code sent to their approved email. Enter the code here to continue on this device. Contact the administrator personally if you need access.</p>
+          <p>Approved users sign in with the password provided by Admin Vinoth Kumar. Contact the administrator personally if you need access or a password.</p>
           {session && !roleLoading && <p className="access-denied">This account is not approved to view the archive. Contact the administrator or sign out.</p>}
-          {authMessage && <Notice message={authMessage} tone={/one-time code sent to/i.test(authMessage) ? 'success' : 'error'} onDismiss={() => setAuthMessage('')} />}
+          {authMessage && <Notice message={authMessage} onDismiss={() => setAuthMessage('')} />}
           <label className="access-role">
             <span>Role</span>
             <select value={role} onChange={changeRole}>
@@ -954,16 +899,11 @@ function AccessGate({ session, roleLoading, authMessage, setAuthMessage, adminEm
               <option value="admin">Admin</option>
             </select>
           </label>
-          {role === 'user' && !otpSent && <form className="profile-login" onSubmit={requestMemberCode}>
+          {role === 'user' && <form className="profile-login" onSubmit={event => signIn(event, false)}>
             <input value={memberName} onChange={event => setMemberName(event.target.value)} placeholder="Your name" autoComplete="name" aria-label="Your name" maxLength={80} required />
             <input type="email" value={adminEmail} onChange={event => setAdminEmail(event.target.value)} placeholder="Approved email" autoComplete="email" aria-label="Approved email" required />
-            <button className="primary wide-button" type="submit">Check if I’m an approved user</button>
-          </form>}
-          {role === 'user' && otpSent && <form className="profile-login" onSubmit={verifyMemberCode}>
-            <p className="muted">Enter the code sent to {otpEmail}.</p>
-            <input type="text" inputMode="numeric" autoComplete="one-time-code" value={otp} onChange={event => setOtp(event.target.value.replace(/\D/g, '').slice(0, 6))} placeholder="6-digit code" aria-label="One-time code" pattern="[0-9]{6}" maxLength={6} required />
-            <button className="primary wide-button" type="submit" disabled={otp.length !== 6}>Verify code</button>
-            <button className="soft-button" type="button" onClick={() => { setOtpSent(false); setOtp(''); setAuthMessage('') }}>Change email</button>
+            <input type="password" value={adminPassword} onChange={event => setAdminPassword(event.target.value)} placeholder="Password from admin" autoComplete="current-password" aria-label="Password from admin" required />
+            <button className="primary wide-button" type="submit">Check approval and sign in</button>
           </form>}
           {role === 'admin' && <form className="profile-login" onSubmit={event => signIn(event, true)}>
             <input type="email" value={adminEmail} onChange={event => setAdminEmail(event.target.value)} placeholder="Admin email" autoComplete="username" aria-label="Admin email" required />
@@ -1042,6 +982,7 @@ function AdminAccessPanel({ viewers, accessRequests, adminEmail, onAddViewer, on
   return (
     <section className="admin-access-panel">
       <h3>Approved users</h3>
+      <p className="muted">After approving a user, create their account in Supabase Authentication → Users and share their password privately. User sign-in does not send OTP emails.</p>
       <form className="viewer-add-form" onSubmit={addViewer}>
         <input value={name} onChange={event => setName(event.target.value)} placeholder="User name" aria-label="User name" maxLength={80} required />
         <input type="email" value={email} onChange={event => setEmail(event.target.value)} placeholder="User email" aria-label="User email" required />
@@ -1067,6 +1008,42 @@ function AdminAccessPanel({ viewers, accessRequests, adminEmail, onAddViewer, on
           <button className="icon-button primary" aria-label={`Approve ${request.email}`} title="Approve request" onClick={() => onApproveRequest(request)}><NavIcon name="publish" /></button>
         </div>)}
         {!accessRequests.length && <p className="muted">No pending requests.</p>}
+      </div>
+    </section>
+  )
+}
+
+function formatBytes(value) {
+  const bytes = Math.max(0, Number(value) || 0)
+  if (bytes < 1024) return `${bytes} B`
+  const units = ['KB', 'MB', 'GB', 'TB']
+  let size = bytes / 1024
+  let unitIndex = 0
+  while (size >= 1024 && unitIndex < units.length - 1) {
+    size /= 1024
+    unitIndex += 1
+  }
+  return `${size.toFixed(size < 10 ? 1 : 0)} ${units[unitIndex]}`
+}
+
+function AdminArchiveStatus({ loginHistory, storageUsage }) {
+  const usedBytes = Number(storageUsage?.used_bytes) || 0
+  const quotaBytes = Number(storageUsage?.quota_bytes) || 0
+  const remainingBytes = Math.max(0, quotaBytes - usedBytes)
+
+  return (
+    <section className="admin-archive-status">
+      <h3>Storage</h3>
+      {storageUsage
+        ? <p>{formatBytes(usedBytes)} used · {formatBytes(remainingBytes)} remaining of {formatBytes(quotaBytes)}</p>
+        : <p className="muted">Storage usage is unavailable. Run the latest private membership SQL migration.</p>}
+      <h3>Recent user logins</h3>
+      <div className="viewer-list">
+        {loginHistory.map(login => <div className="viewer-row" key={login.id}>
+          <span className="viewer-avatar">{(login.user_name || login.user_email || '?')[0].toUpperCase()}</span>
+          <span><strong>{login.user_name}</strong><small>{login.user_email}</small><small>{new Date(login.logged_in_at).toLocaleString()}</small></span>
+        </div>)}
+        {!loginHistory.length && <p className="muted">No successful sign-ins recorded yet.</p>}
       </div>
     </section>
   )
@@ -1166,10 +1143,12 @@ export default function App() {
   const [memberProfile, setMemberProfile] = useState(null)
   const [viewers, setViewers] = useState([])
   const [accessRequests, setAccessRequests] = useState([])
+  const [loginHistory, setLoginHistory] = useState([])
+  const [storageUsage, setStorageUsage] = useState(null)
   const [appError, setAppError] = useState('')
   const [loading, setLoading] = useState(true)
   const [selectedCategory, setSelectedCategory] = useState(null)
-  const { session, isAdmin, isMember, authReady, roleLoading, authMessage, setAuthMessage, signIn, sendMemberSignInCode, verifyMemberSignInCode, signUp, signOut, sendPasswordReset, memberName, setMemberName, adminEmail, setAdminEmail, adminPassword, setAdminPassword, passwordRecovery, setPasswordRecovery } = useAdminSession()
+  const { session, isAdmin, isMember, authReady, roleLoading, authMessage, setAuthMessage, signIn, signUp, signOut, sendPasswordReset, memberName, setMemberName, adminEmail, setAdminEmail, adminPassword, setAdminPassword, passwordRecovery, setPasswordRecovery } = useAdminSession()
 
   async function loadInteractions() {
     if (!session || !isMember) {
@@ -1230,16 +1209,24 @@ export default function App() {
         setMemberProfile(null)
       }
       if (isAdmin) {
-        const [viewersResult, requestsResult] = await Promise.all([
+        const [viewersResult, requestsResult, loginHistoryResult, storageUsageResult] = await Promise.all([
           supabase.from('viewers').select('email, display_name').order('display_name'),
-          supabase.from('access_requests').select('id, display_name, email, message, created_at').eq('status', 'pending').order('created_at')
+          supabase.from('access_requests').select('id, display_name, email, message, created_at').eq('status', 'pending').order('created_at'),
+          supabase.from('member_login_history').select('id, user_email, user_name, logged_in_at').order('logged_in_at', { ascending: false }).limit(50),
+          supabase.rpc('archive_storage_usage')
         ])
-        if (viewersResult.error || requestsResult.error) throw viewersResult.error || requestsResult.error
+        if (viewersResult.error || requestsResult.error || loginHistoryResult.error || storageUsageResult.error) {
+          throw viewersResult.error || requestsResult.error || loginHistoryResult.error || storageUsageResult.error
+        }
         setViewers(viewersResult.data || [])
         setAccessRequests(requestsResult.data || [])
+        setLoginHistory(loginHistoryResult.data || [])
+        setStorageUsage(storageUsageResult.data?.[0] || null)
       } else {
         setViewers([])
         setAccessRequests([])
+        setLoginHistory([])
+        setStorageUsage(null)
       }
       await loadInteractions()
     } catch (error) {
@@ -1257,6 +1244,8 @@ export default function App() {
     setMemberProfile(null)
     setViewers([])
     setAccessRequests([])
+    setLoginHistory([])
+    setStorageUsage(null)
     setLikes({})
     setLikeEvents([])
     setComments({})
@@ -1432,8 +1421,6 @@ export default function App() {
     memberName={memberName}
     setMemberName={setMemberName}
     signIn={signIn}
-    sendMemberSignInCode={sendMemberSignInCode}
-    verifyMemberSignInCode={verifyMemberSignInCode}
     signOut={signOut}
   />
 
@@ -1495,6 +1482,7 @@ export default function App() {
                 <h3>Admin tools</h3>
                 <CategoryManager categories={categories} onAdd={addCategory} onUpdate={updateCategory} onDelete={deleteCategory} />
                 <AdminAccessPanel viewers={viewers} accessRequests={accessRequests} adminEmail={memberProfile?.email || session.user.email} onAddViewer={addViewer} onApproveRequest={approveRequest} onRemoveViewer={removeViewer} />
+                <AdminArchiveStatus loginHistory={loginHistory} storageUsage={storageUsage} />
               </div>
             ) : null}
           </div>
