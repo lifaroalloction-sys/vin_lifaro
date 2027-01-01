@@ -1325,6 +1325,9 @@ export default function App() {
       body: { displayName: name, email, password }
     })
     if (error) {
+      if (error.name === 'FunctionsFetchError') {
+        throw new Error('Cannot reach admin-provision-user. Deploy this Edge Function to the same Supabase project configured for the app, then try again.')
+      }
       const response = error.context
       if (response instanceof Response) {
         const details = await response.json().catch(() => ({}))
